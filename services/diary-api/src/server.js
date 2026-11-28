@@ -1,0 +1,203 @@
+import express from 'express';
+import { FOODS, FOOD_BY_ID } from './foods.js';
+import { llmConfigured, llmParse } from './llm.js';
+import { parseUtterance } from './parser.js';
+import { Store } from './store.js';
+import { VOICES, paceFor, speakerFor } from './voices.js';
+
+const PORT = Number(process.env.PORT) || 8787;
+const SARVAM_KEY = process.env.SARVAM_API_KEY || '';
+const store = new Store(process.env.DATA_FILE ?? './data/db.json') // empty string = in-memory only;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const today = () => new Date().toISOString().slice(0, 10);
+const dateOf = (v) => (DATE_RE.test(v) ? v : today());
+
+export const app = express();
+app.use(express.json({ limit: '1mb' }));
+
+// Wrap handlers so a thrown error becomes a 400 with a message instead of a crash.
+const h = (fn) => async (req, res) => {
+  try {
+    res.json(await fn(req, res));
+  } catch (e) {
+    res.status(e.status || 400).json({ error: e.message });
+  }
+};
+
+app.get('/api/health', (_req, res) => res.json({ ok: true }));
+
+// Which optional features have keys. The UI shows "key not set" for the rest.
+app.get('/api/status', (_req, res) => res.json({ sarvam: Boolean(SARVAM_KEY), llm: llmConfigured() }));
+
+// The voices the picker offers, and which one is the default (empty = Sarvam's own default).
+app.get('/api/voices', (_req, res) =>
+  res.json({ voices: VOICES, default: VOICES.some((v) => v.id === process.env.SARVAM_SPEAKER) ? process.env.SARVAM_SPEAKER : '' }));
+
+// What the coach has been told to remember about the user (diet, allergies, goals). The user can remove any.
+app.get('/api/notes', h(() => ({ notes: store.data.notes })));
+app.delete('/api/notes/:i', h((req) => ({ notes: store.removeNote(Number(req.params.i)) })));
+
+// Chats: the current one, past ones, and appending messages. "Clear" is POST /api/chats (a new chat).
+app.get('/api/chats', h(() => {
+  const current = store.currentChat();
+  return { current: current.id, chats: store.chatList() };
+}));
+app.post('/api/chats', h(() => ({ id: store.newChat().id })));
+app.get('/api/chats/:id', h((req) => {
+  const chat = store.chat(Number(req.params.id));
+  if (!chat) throw Object.assign(new Error('no such chat'), { status: 404 });
+  return chat;
+}));
+app.delete('/api/chats/:id', h((req) => {
+  store.deleteChat(Number(req.params.id));
+  return { chats: store.chatList() };
+}));
+app.post('/api/chats/:id/messages', h((req) => {
+  const chat = store.addMessage(Number(req.params.id), req.body?.who, req.body?.text);
+  if (!chat) throw new Error('could not save the message');
+  return { ok: true, count: chat.messages.length };
+}));
+
+app.get('/api/foods', h((req) => {
+  const q = String(req.query.q || '').toLowerCase().trim();
+  const hits = q
+    ? FOODS.filter((f) => f.name.toLowerCase().includes(q) || f.aliases.some((a) => a.includes(q)))
+    : FOODS;
+  return hits.slice(0, 25);
+}));
+
+app.get('/api/diary', h((req) => store.diary(dateOf(req.query.date))));
+
+// The LLM understands the sentence when a key is set; the rule parser is the fallback (no key, error,
+// timeout, or an answer that does not check out), so the app always works.
+app.post('/api/parse', h(async (req) => {
+  const { text = '', hour, pending = null, history = [], date, chatId } = req.body ?? {};
+  if (llmConfigured()) {
+    try {
+      const parsed = await llmParse(text, { hour, pending, history, context: todaySummary(dateOf(date)), notes: store.data.notes, earlier: store.earlierMessages(Number(chatId)) });
+      if (parsed) {
+        if (parsed.remember) store.addNote(parsed.remember); // the coach said "noted": really keep it
+        return parsed;
+      }
+    } catch (e) {
+      console.warn('llm failed, using rules:', e.message);
+    }
+  }
+  return { ...parseUtterance(text, { hour, pending }), source: 'rules' };
+}));
+
+// One line of today's numbers for the model, so it can say what is left and advise on it.
+function todaySummary(date) {
+  const d = store.diary(date);
+  const left = (k, unit) => `${Math.round(d.totals[k])} of ${d.goals[k]} ${unit} (${Math.round(d.remaining[k])} left)`;
+  return `${left('kcal', 'kcal')}; protein ${left('protein', 'g')}; carbs ${left('carbs', 'g')}; fat ${left('fat', 'g')}; water ${d.water_ml} of ${d.goals.water} ml`;
+}
+
+// Write what /api/parse proposed. Food is only committed when every item resolved to a food.
+app.post('/api/commit', h((req) => {
+  const { date: d, parsed: p } = req.body ?? {};
+  const date = dateOf(d);
+  if (p?.intent === 'log_food') {
+    const bad = p.items.find((i) => !FOOD_BY_ID[i.foodId]);
+    if (bad) throw new Error(`could not match "${bad.raw}"`);
+    p.items.forEach((i) => store.addFood({ date, meal: p.meal, foodId: i.foodId, qty: i.qty, unit: i.unit }));
+  } else if (p?.intent === 'log_water') {
+    store.addWater(date, p.ml);
+  } else if (p?.intent === 'log_exercise') {
+    const { intent, ...ex } = p;
+    store.addExercise(date, ex);
+  } else if (p?.intent === 'undo') {
+    store.undoLast(date);
+  } else {
+    throw new Error('nothing to commit');
+  }
+  return store.diary(date);
+}));
+
+app.post('/api/diary/water', h((req) => {
+  const date = dateOf(req.body?.date);
+  store.addWater(date, Number(req.body?.ml));
+  return store.diary(date);
+}));
+
+app.delete('/api/entry/:id', h((req) => {
+  const gone = store.remove(Number(req.params.id));
+  if (!gone) throw Object.assign(new Error('no such entry'), { status: 404 });
+  return store.diary(gone.entry.date);
+}));
+
+app.get('/api/goals', h(() => store.data.goals));
+app.put('/api/goals', h((req) => store.setGoals(req.body ?? {})));
+
+// ---- Sarvam proxies. Keys stay on the server and are never sent to the browser. ----
+const needKey = (res) => {
+  if (SARVAM_KEY) return false;
+  res.status(503).json({ error: 'key not set' });
+  return true;
+};
+
+// Newer, cheaper models first. If Sarvam rejects a model name (HTTP 400) the next one is tried, so
+// the app keeps working if a name is retired. Override with SARVAM_TTS_MODEL / SARVAM_STT_MODEL.
+const TTS_MODELS = [...new Set([process.env.SARVAM_TTS_MODEL || 'bulbul:v4-flash', 'bulbul:v3'])];
+const STT_MODELS = [...new Set([process.env.SARVAM_STT_MODEL || 'saaras:v4', 'saarika:v2.5'])];
+
+async function firstAccepted(models, call) {
+  let last;
+  for (const model of models) {
+    last = { model, ...(await call(model)) };
+    if (last.ok || last.status !== 400) break;
+  }
+  return last;
+}
+
+app.post('/api/tts', async (req, res) => {
+  if (needKey(res)) return;
+  try {
+    const r = await firstAccepted(TTS_MODELS, async (model) => {
+      const resp = await fetch('https://api.sarvam.ai/text-to-speech', {
+        method: 'POST',
+        headers: { 'api-subscription-key': SARVAM_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          inputs: [String(req.body?.text ?? '').slice(0, 500)],
+          target_language_code: req.body?.lang || 'hi-IN',
+          model,
+          speaker: speakerFor(model, req.body?.speaker), // undefined is left out of the JSON
+          pace: paceFor(req.body?.pace),
+        }),
+      });
+      return { ok: resp.ok, status: resp.status, body: await resp.json().catch(() => ({})) };
+    });
+    if (!r.ok) return res.status(502).json({ error: 'sarvam tts failed', detail: r.body });
+    res.json({ audio: r.body.audios?.[0] ?? null, model: r.model });
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+app.post('/api/stt', express.raw({ type: '*/*', limit: '10mb' }), async (req, res) => {
+  if (needKey(res)) return;
+  try {
+    const type = req.get('content-type') || 'audio/wav';
+    const r = await firstAccepted(STT_MODELS, async (model) => {
+      const form = new FormData();
+      form.append('file', new Blob([req.body], { type }), type.includes('wav') ? 'speech.wav' : 'speech.webm');
+      form.append('model', model);
+      form.append('language_code', 'unknown');
+      const resp = await fetch('https://api.sarvam.ai/speech-to-text', {
+        method: 'POST',
+        headers: { 'api-subscription-key': SARVAM_KEY },
+        body: form,
+      });
+      return { ok: resp.ok, status: resp.status, body: await resp.json().catch(() => ({})) };
+    });
+    if (!r.ok) return res.status(502).json({ error: 'sarvam stt failed', detail: r.body });
+    res.json({ text: r.body.transcript ?? '', model: r.model });
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  app.listen(PORT, '0.0.0.0', () => console.log(`api on :${PORT} (sarvam ${SARVAM_KEY ? 'on' : 'key not set'})`));
+}

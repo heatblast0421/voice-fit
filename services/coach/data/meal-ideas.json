@@ -1,0 +1,25 @@
+{
+  "_note": "Meal suggestions for the coach. Approximate values; verify against IFCT 2017. 'slots' says when a meal fits: breakfast, lunch, dinner, snack.",
+  "ideas": [
+    { "name": "Paneer bhurji + 2 roti", "hi": "Paneer bhurji aur 2 roti", "kcal": 480, "protein": 22, "diet": "veg", "jain": false, "slots": ["lunch", "dinner"] },
+    { "name": "Dal + 1 katori rice + dahi", "hi": "Dal, ek katori chawal aur dahi", "kcal": 450, "protein": 18, "diet": "veg", "jain": true, "slots": ["lunch", "dinner"] },
+    { "name": "Palak paneer + 2 roti", "hi": "Palak paneer aur 2 roti", "kcal": 450, "protein": 18, "diet": "veg", "jain": true, "slots": ["lunch", "dinner"] },
+    { "name": "Soya chunks sabzi + 2 roti", "hi": "Soya chunks sabzi aur 2 roti", "kcal": 380, "protein": 21, "diet": "veg", "jain": true, "slots": ["lunch", "dinner"] },
+    { "name": "Rajma + 1 katori rice", "hi": "Rajma aur ek katori chawal", "kcal": 400, "protein": 13, "diet": "veg", "jain": true, "slots": ["lunch", "dinner"] },
+    { "name": "Khichdi + dahi", "hi": "Khichdi aur dahi", "kcal": 300, "protein": 13, "diet": "veg", "jain": true, "slots": ["lunch", "dinner"] },
+    { "name": "2 moong dal chilla + dahi", "hi": "2 moong dal chilla aur dahi", "kcal": 340, "protein": 20, "diet": "veg", "jain": true, "slots": ["breakfast", "dinner"] },
+    { "name": "3 idli + sambar", "hi": "3 idli aur sambar", "kcal": 310, "protein": 12, "diet": "veg", "jain": false, "slots": ["breakfast", "dinner"] },
+    { "name": "Poha with peanuts", "hi": "Poha mungfali ke saath", "kcal": 330, "protein": 9, "diet": "veg", "jain": false, "slots": ["breakfast"] },
+    { "name": "Oats with milk + banana", "hi": "Doodh wale oats aur ek kela", "kcal": 355, "protein": 11, "diet": "veg", "jain": true, "slots": ["breakfast"] },
+    { "name": "Sprouts chaat", "hi": "Sprouts chaat", "kcal": 150, "protein": 9, "diet": "veg", "jain": false, "slots": ["snack", "breakfast"] },
+    { "name": "Roasted chana + chaas", "hi": "Bhuna chana aur chaas", "kcal": 170, "protein": 10, "diet": "veg", "jain": true, "slots": ["snack"] },
+    { "name": "Dahi + 1 fruit", "hi": "Dahi aur ek fruit", "kcal": 200, "protein": 7, "diet": "veg", "jain": true, "slots": ["snack", "breakfast"] },
+    { "name": "Salad + chaas", "hi": "Salad aur chaas", "kcal": 100, "protein": 5, "diet": "veg", "jain": false, "slots": ["snack", "dinner"] },
+    { "name": "2 boiled eggs + 1 roti", "hi": "2 uble ande aur ek roti", "kcal": 260, "protein": 15, "diet": "egg", "jain": false, "slots": ["breakfast", "snack", "dinner"] },
+    { "name": "2-egg omelette + 2 roti", "hi": "2 ande ka omelette aur 2 roti", "kcal": 400, "protein": 18, "diet": "egg", "jain": false, "slots": ["breakfast", "dinner"] },
+    { "name": "Chicken curry + 2 roti + salad", "hi": "Chicken curry, 2 roti aur salad", "kcal": 500, "protein": 30, "diet": "nonveg", "jain": false, "slots": ["lunch", "dinner"] },
+    { "name": "Grilled chicken + salad", "hi": "Grilled chicken aur salad", "kcal": 300, "protein": 48, "diet": "nonveg", "jain": false, "slots": ["lunch", "dinner"] },
+    { "name": "Fish curry + 1 katori rice", "hi": "Fish curry aur ek katori chawal", "kcal": 420, "protein": 24, "diet": "nonveg", "jain": false, "slots": ["lunch", "dinner"] },
+    { "name": "Whey shake with water + banana", "hi": "Paani mein whey shake aur ek kela", "kcal": 225, "protein": 25, "diet": "veg", "jain": true, "slots": ["snack"] }
+  ]
+}

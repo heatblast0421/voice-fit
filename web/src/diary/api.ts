@@ -1,0 +1,70 @@
+export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
+export const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
+
+export interface Nutrients { kcal: number; carbs: number; fat: number; protein: number; sodium: number; sugar: number }
+export interface Entry extends Nutrients { id: number; date: string; meal: Meal; foodId: string; name: string; nameHi?: string; qty: number; unit: string; grams: number; at?: string }
+export interface Exercise {
+  id: number; kind: 'cardio' | 'strength'; name: string;
+  minutes?: number; kcal?: number; sets?: number; reps?: number; weight?: number | null; at?: string;
+}
+export interface ChatMessage { who: 'you' | 'coach'; text: string; at: string }
+export interface ChatSummary { id: number; startedAt: string; count: number; title: string }
+export interface Chat { id: number; startedAt: string; messages: ChatMessage[] }
+
+export interface Diary {
+  date: string;
+  meals: Record<Meal, Entry[]>;
+  totals: Nutrients;
+  goals: Nutrients & { water: number };
+  remaining: Nutrients;
+  burned: number;
+  water_ml: number;
+  water: { id: number; ml: number }[];
+  exercise: Exercise[];
+}
+
+export interface ParsedItem extends Partial<Nutrients> {
+  raw: string; foodId: string | null; name?: string; nameHi?: string; qty?: number; unit?: string; grams?: number;
+  confident: boolean; alternatives: { id: string; name: string }[];
+}
+export type Parsed =
+  | { intent: 'log_food'; meal: Meal; items: ParsedItem[] }
+  | { intent: 'log_water'; ml: number }
+  | ({ intent: 'log_exercise' } & Omit<Exercise, 'id'>)
+  | { intent: 'query_remaining' }
+  | { intent: 'query_diary'; meal?: Meal }
+  | { intent: 'end_chat' }
+  | { intent: 'undo' }
+  | { intent: 'chat'; reply: string; speak?: string; remember?: string }
+  | { intent: 'unknown'; text: string };
+
+async function json<T>(r: Response): Promise<T> {
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? r.statusText);
+  return body as T;
+}
+const post = <T>(path: string, body: unknown) =>
+  fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => json<T>(r));
+
+export const api = {
+  status: () => fetch('/api/diary/status').then((r) => json<{ sarvam: boolean; llm: boolean }>(r)),
+  voices: () => fetch('/api/diary/voices').then((r) => json<{ voices: { id: string; label: string; description: string }[]; default: string }>(r)),
+  notes: () => fetch('/api/diary/notes').then((r) => json<{ notes: string[] }>(r)),
+  removeNote: (i: number) => fetch(`/api/diary/notes/${i}`, { method: 'DELETE' }).then((r) => json<{ notes: string[] }>(r)),
+  chats: () => fetch('/api/diary/chats').then((r) => json<{ current: number; chats: ChatSummary[] }>(r)),
+  newChat: () => post<{ id: number }>('/api/diary/chats', {}),
+  chat: (id: number) => fetch(`/api/diary/chats/${id}`).then((r) => json<Chat>(r)),
+  deleteChat: (id: number) => fetch(`/api/diary/chats/${id}`, { method: 'DELETE' }).then((r) => json<{ chats: ChatSummary[] }>(r)),
+  addMessage: (id: number, who: 'you' | 'coach', text: string) => post<{ ok: true }>(`/api/diary/chats/${id}/messages`, { who, text }),
+  diary: (date: string) => fetch(`/api/diary/diary?date=${date}`).then((r) => json<Diary>(r)),
+  parse: (
+    text: string,
+    pending: { meal: Meal; items: ParsedItem[] } | null = null,
+    extra: { history?: { who: 'you' | 'coach'; text: string }[]; date?: string; chatId?: number } = {},
+  ) => post<Parsed>('/api/diary/parse', { text, hour: new Date().getHours(), pending, ...extra }),
+  commit: (date: string, parsed: Parsed) => post<Diary>('/api/diary/commit', { date, parsed }),
+  addWater: (date: string, ml: number) => post<Diary>('/api/diary/diary/water', { date, ml }),
+  setGoals: (goals: Partial<Nutrients & { water: number }>) =>
+    fetch('/api/diary/goals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goals) }).then((r) => json<Nutrients & { water: number }>(r)),
+  remove: (id: number) => fetch(`/api/diary/entry/${id}`, { method: 'DELETE' }).then((r) => json<Diary>(r)),
+};

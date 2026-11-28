@@ -1,0 +1,231 @@
+import type { Line } from '../coach/lines';
+import { recordCoachSpeech } from './echo';
+import { FailureCounter } from './failures';
+
+// The coach's voice. English by default; Hinglish optional (code 'hi').
+// Uses the device's own voices (no key); with a Sarvam key, longer lines use
+// Sarvam's more natural voice. Every spoken line is recorded for the echo filter.
+
+export type CoachLang = 'en' | 'hi';
+
+let lang: CoachLang = 'en';
+let voice: SpeechSynthesisVoice | null = null;
+let speakingUntil = 0;
+
+function pickVoice(): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  const voices = speechSynthesis.getVoices();
+  const l = (v: SpeechSynthesisVoice) => v.lang.toLowerCase().replace('_', '-');
+  const googleHindi = voices.find((v) => l(v).startsWith('hi') && /google/i.test(v.name));
+  const anyHindi = voices.find((v) => l(v).startsWith('hi'));
+  const indianEnglish = voices.find((v) => l(v) === 'en-in');
+  const googleEnglish =
+    voices.find((v) => /google uk english/i.test(v.name)) ?? voices.find((v) => /google us english/i.test(v.name));
+  const anyEnglish = voices.find((v) => l(v).startsWith('en'));
+  // English mode: an English voice (Indian English first). Hinglish mode: Google हिन्दी.
+  voice =
+    lang === 'hi'
+      ? (googleHindi ?? anyHindi ?? indianEnglish ?? null)
+      : (indianEnglish ?? googleEnglish ?? anyEnglish ?? googleHindi ?? null);
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  pickVoice();
+  speechSynthesis.addEventListener?.('voiceschanged', pickVoice);
+}
+
+export function setCoachLang(next: CoachLang): void {
+  lang = next;
+  pickVoice();
+}
+
+export function getCoachLang(): CoachLang {
+  return lang;
+}
+
+function canReadDevanagari(): boolean {
+  return !!voice && voice.lang.toLowerCase().startsWith('hi');
+}
+
+export function voiceName(): string {
+  return voice ? voice.name : 'device default';
+}
+
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+
+/** 0-999 in English words; larger numbers stay as digits. */
+export function numberWords(n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n > 999) return String(n);
+  if (n < 20) return ONES[n];
+  if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : '');
+  return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numberWords(n % 100) : '');
+}
+
+export function textOf(part: Line | string): string {
+  if (typeof part === 'string') return part;
+  if (lang === 'en') return part.en;
+  return canReadDevanagari() ? part.dev : part.roman;
+}
+
+// --- browser voice ----
+const SOFT = { rate: 0.9, pitch: 0.95, volume: 0.85 }; // calm, not rushed
+const MIN_SILENCE_MS = 600; // gap after one line before an unforced line may start
+const spokenCount = new Map<string, number>();
+let lastEndAt = 0;
+// A correction being spoken must never be cut off by a rep count: the count is on screen.
+let cueSpeaking = false;
+// Chrome drops utterances that get garbage-collected mid-speech; keep a reference.
+let current: SpeechSynthesisUtterance | null = null;
+
+/** Forget what was said (call when a new set starts). */
+export function resetSpeechMemory(): void {
+  spokenCount.clear();
+}
+
+/**
+ * Speak one or more lines as a single utterance.
+ * `interrupt` cuts off whatever is playing (used for rep counts, which must stay on beat).
+ */
+export function say(
+  parts: (Line | string)[],
+  opts: { interrupt?: boolean; rate?: number; limit?: number; loud?: boolean } = {},
+): void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  // Repeat cap: a coaching line (not a bare count) is spoken at most `limit` times per set.
+  // Counts still go out; a capped line is dropped and the on-screen cue carries it.
+  if (opts.limit !== undefined) {
+    const key = parts.filter((p): p is Line => typeof p !== 'string').map((p) => p.en).join('|');
+    if (key) {
+      const n = spokenCount.get(key) ?? 0;
+      if (n >= opts.limit) {
+        parts = parts.filter((p) => typeof p === 'string');
+        if (!parts.length) return;
+      } else spokenCount.set(key, n + 1);
+    }
+  }
+  // Unforced (non-interrupting) lines wait for a breath of silence after the last one.
+  if (!opts.interrupt && performance.now() < lastEndAt + MIN_SILENCE_MS) return;
+  // A full stop between parts gives the voice a natural pause ("Five. Go a little deeper.").
+  let text = parts.map(textOf).join('. ').replace(/([.!?।])\./g, '$1');
+  // A Hindi voice reads "12" as "baarah"; in English mode, spell numbers out.
+  if (lang === 'en' && canReadDevanagari()) text = text.replace(/\d+/g, (d) => numberWords(Number(d)));
+  if (!text.trim()) return;
+  const isCue = parts.some((p) => typeof p !== 'string'); // a coaching line, not a bare count
+  if (!isCue && cueSpeaking && speechSynthesis.speaking) return;
+  if (opts.interrupt) {
+    speechSynthesis.cancel();
+    stopAudio();
+  } else if (speechSynthesis.pending) return; // never let a queue of stale lines build up
+  recordCoachSpeech(text);
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) {
+    u.voice = voice;
+    u.lang = voice.lang;
+  } else {
+    u.lang = lang === 'hi' ? 'hi-IN' : 'en-IN';
+  }
+  u.rate = opts.rate ?? SOFT.rate;
+  u.pitch = SOFT.pitch;
+  u.volume = opts.loud ? 1 : SOFT.volume; // corrections go out at full volume
+  u.onend = u.onerror = () => {
+    if (current !== u) return;
+    cueSpeaking = false;
+    current = null;
+    lastEndAt = performance.now();
+    speakingUntil = lastEndAt + 400;
+  };
+  current = u;
+  cueSpeaking = isCue;
+  speechSynthesis.speak(u);
+}
+
+// --- Sarvam voice for longer coach lines (plans, set summaries) -------------
+// Rep counts and quick cues stay on the browser voice: they must be instant.
+
+let sarvamVoice = false;
+let audio: HTMLAudioElement | null = null;
+let sarvamQueue: Promise<void> = Promise.resolve();
+const sarvamFailures = new FailureCounter(2);
+// Bumped by stopSpeaking(): Sarvam lines queued or still downloading before the stop are dropped,
+// so nothing plays after the screen that asked for it has gone (e.g. the host switched tabs).
+let speechGen = 0;
+
+export function setSarvamVoice(on: boolean): void {
+  sarvamVoice = on;
+}
+
+function stopAudio(): void {
+  if (audio) {
+    audio.pause();
+    audio = null;
+  }
+}
+
+async function playSarvam(text: string, gen: number): Promise<boolean> {
+  try {
+    const r = await fetch('/api/workout/tts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ text, lang }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!r.ok) {
+      if (sarvamFailures.fail()) sarvamVoice = false; // stop paying a failed round trip on every line
+      return false;
+    }
+    sarvamFailures.ok();
+    const blob = await r.blob();
+    if (gen !== speechGen) return true; // stopped while downloading: stay quiet
+    const url = URL.createObjectURL(blob);
+    const a = new Audio(url);
+    audio = a;
+    recordCoachSpeech(text);
+    await new Promise<void>((resolve) => {
+      a.onended = a.onerror = a.onpause = () => resolve();
+      a.play().catch(() => resolve());
+    });
+    URL.revokeObjectURL(url);
+    if (audio === a) audio = null;
+    speakingUntil = performance.now() + 400;
+    return true;
+  } catch {
+    if (sarvamFailures.fail()) sarvamVoice = false;
+    return false;
+  }
+}
+
+/** Longer coach lines: Sarvam's voice when its key is set, else the browser voice. */
+export function sayLong(parts: (Line | string)[], opts: { interrupt?: boolean } = {}): void {
+  if (!sarvamVoice) {
+    say(parts, opts);
+    return;
+  }
+  const text = parts.map((p) => (typeof p === 'string' ? p : lang === 'en' ? p.en : p.dev)).join(' ');
+  if (opts.interrupt) {
+    stopSpeaking();
+    sarvamQueue = Promise.resolve();
+  }
+  const gen = speechGen;
+  sarvamQueue = sarvamQueue.then(async () => {
+    if (gen !== speechGen) return;
+    const ok = await playSarvam(text, gen);
+    if (!ok && gen === speechGen) say(parts);
+  });
+}
+
+/** True while the coach is talking, plus a short tail. */
+export function isCoachSpeaking(): boolean {
+  return (
+    (typeof window !== 'undefined' && 'speechSynthesis' in window && speechSynthesis.speaking) ||
+    (audio !== null && !audio.paused) ||
+    performance.now() < speakingUntil
+  );
+}
+
+export function stopSpeaking(): void {
+  speechGen++;
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) speechSynthesis.cancel();
+  stopAudio();
+}

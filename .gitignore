@@ -1,0 +1,13 @@
+.env
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.DS_Store
+web/public/mediapipe/
+services/diary-api/data/
+certs/
+docker-compose.override.yml
+.claude-design/
+.claude/

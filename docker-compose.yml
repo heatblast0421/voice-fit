@@ -1,0 +1,48 @@
+# Bolo Fit: one app, one URL.  docker compose up --build  ->  http://localhost:3000
+# Works with no .env at all: every key is optional and each part falls back to rules and the browser's voice.
+# Put keys in ./.env (see .env.example). One set of keys is shared by all services.
+services:
+  web:
+    build: ./web
+    ports:
+      - "3000:80"
+    depends_on: [diary-api, workout-api, coach]
+    restart: unless-stopped
+
+  # Voice food diary: meals, water, exercise, chats, notes (Node).
+  diary-api:
+    build: ./services/diary-api
+    environment:
+      LLM_BASE_URL: ${AI_BASE_URL:-}
+      LLM_MODEL: ${AI_MODEL:-}
+      LLM_API_KEY: ${AI_API_KEY:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_SPEAKER: ${SARVAM_SPEAKER:-ritu_hi_conversation}
+      SARVAM_PACE: ${SARVAM_PACE:-}
+    volumes:
+      - diary-data:/data
+    restart: unless-stopped
+
+  # Camera workout coach: plans and set reviews (Node). Pose tracking runs in the browser.
+  workout-api:
+    build: ./services/workout-api
+    environment:
+      AZURE_OPENAI_API_KEY: ${AI_API_KEY:-}
+      AZURE_OPENAI_ENDPOINT: ${AI_BASE_URL:-}
+      AZURE_OPENAI_DEPLOYMENT: ${AI_MODEL:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_SPEAKER: ${SARVAM_SPEAKER:-ritu_hi_conversation}
+    restart: unless-stopped
+
+  # AI coach: onboarding, targets, questions with guardrails (Python).
+  coach:
+    build: ./services/coach
+    environment:
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+    restart: unless-stopped
+
+volumes:
+  diary-data:

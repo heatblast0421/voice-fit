@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bolo Fit Coach</title>
+  <meta name="description" content="Voice-first fitness and nutrition coach in Hindi, Hinglish and English.">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">●</span>
+        <div>
+          <h1>Bolo Fit Coach</h1>
+          <p class="sub">Bolkar poochiye: khana, calories, exercise</p>
+        </div>
+      </div>
+      <button id="settingsBtn" class="icon-btn" aria-label="Profile and test data" aria-expanded="false">⚙</button>
+    </header>
+
+    <section class="stats" aria-label="Today">
+      <div class="stat">
+        <span class="label">Khaya</span>
+        <span class="value" id="statEaten">0</span>
+        <span class="unit">kcal</span>
+      </div>
+      <div class="stat">
+        <span class="label">Bacha</span>
+        <span class="value" id="statLeft">0</span>
+        <span class="unit">kcal</span>
+      </div>
+      <div class="stat">
+        <span class="label">Protein</span>
+        <span class="value" id="statProtein">0</span>
+        <span class="unit" id="statProteinTarget">/ 0 g</span>
+      </div>
+      <div class="bar" aria-hidden="true"><div class="bar-fill" id="statBar"></div></div>
+    </section>
+
+    <section id="settings" class="settings" hidden>
+      <h2>Aapki details</h2>
+      <form id="profileForm" class="grid">
+        <label>Age (saal) <input name="age" type="number" inputmode="numeric" min="10" max="100"></label>
+        <label>Height (cm) <input name="height_cm" type="number" inputmode="numeric" min="100" max="230"></label>
+        <label>Weight abhi (kg) <input name="weight_kg" type="number" inputmode="decimal" min="25" max="250" step="0.1"></label>
+        <label>Target weight (kg) <input name="goal_weight_kg" type="number" inputmode="decimal" min="25" max="250" step="0.1"></label>
+      </form>
+      <div id="targetsBox" class="targets" aria-live="polite"></div>
+      <div class="row">
+        <button type="button" id="redoOnboardBtn" class="btn">🎤 Voice se dobara setup</button>
+      </div>
+      <div class="row">
+        <button type="button" id="sampleBtn" class="btn">Sample day load karein</button>
+        <button type="button" id="clearBtn" class="btn ghost">Meals clear karein</button>
+      </div>
+      <h2>Aaj ke meals <small>(meal logger se aayenge)</small></h2>
+      <ul id="mealList" class="meals"></ul>
+      <p class="fine">Data browser ke localStorage key <code>bolofit.v1</code> mein hai, jo meal logger ke saath shared hai.</p>
+    </section>
+
+    <section id="chat" class="chat" aria-live="polite" aria-label="Conversation"></section>
+
+    <div class="chips" id="chips" aria-label="Try asking">
+      <button class="chip">Aaj kitni calories bachi?</button>
+      <button class="chip">Khane ke baad kya exercise karun?</button>
+      <button class="chip">Dinner mein kya khaun?</button>
+      <button class="chip">Ek samosa kha loon?</button>
+      <button class="chip">Samosa burn karne ke liye kitna chalna padega?</button>
+    </div>
+
+    <footer class="dock">
+      <div id="stepDots" class="step-dots" aria-hidden="true"></div>
+      <p id="live" class="live" aria-live="polite"></p>
+      <div class="dock-row">
+        <div class="lang" role="group" aria-label="Voice language">
+          <button class="seg active" data-lang="hi-IN">हिंदी</button>
+          <button class="seg" data-lang="en-IN">EN</button>
+        </div>
+        <button id="micBtn" class="mic" aria-label="Bolne ke liye dabaiye">
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-2.08A7 7 0 0 0 19 12h-2Z"/></svg>
+        </button>
+        <button id="speakerBtn" class="icon-btn" aria-label="Awaaz band karein" aria-pressed="true">🔊</button>
+      </div>
+      <form id="typeForm" class="type-row">
+        <input id="typeInput" placeholder="Ya yahan type karein…" autocomplete="off" maxlength="500">
+        <button class="btn" type="submit">Bhejo</button>
+      </form>
+    </footer>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

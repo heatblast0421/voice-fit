@@ -1,0 +1,381 @@
+// One conversation for the whole app. Every sentence (spoken or typed) goes through here:
+//  1. onboarding answers go to the coach's onboarding flow (age, height, weight, target weight);
+//  2. a pending meal waits for "haan" / "nahi" / a correction;
+//  3. the coach's instant safety check (emergency, off-topic, adult...) runs before anything else;
+//  4. the diary brain decides: log food / water / exercise, undo, read the diary;
+//  5. questions and chat go to the AI coach, which sees the real diary and the user's targets.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { api as diaryApi, MEALS, type Diary, type Parsed } from '../diary/api';
+import { askAgainText, confirmText, correctionOf, diaryText, langOf, loggedText, NO, PHRASE, plain, remainingText, skippedText, YES, type Lang } from '../diary/replies';
+import { coachApi, localISO, type CoachMeal } from '../coach/api';
+import { getProfile, goalsFrom, setProfile, type Targets } from '../shared/profile';
+import { voice, type VoiceState } from '../voice';
+
+export type Who = 'you' | 'coach';
+export interface LogLine { who: Who; text: string; tag?: string }
+type FoodPending = Extract<Parsed, { intent: 'log_food' }>;
+
+export const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+export const today = () => iso(new Date());
+
+const QUESTION = /\?|\b(kya|kaun|kaunsa|kaunsi|kitna|kitni|kitne|kaise|kab|kyun|kyon|karun|karu|khaun|khau|chahiye|should|what|which|how|when|why|can i|suggest|batao|bataiye)\b|क्या|कितन|कैसे|कब|क्यों|चाहिए/i;
+const SLOT_TIME: Record<string, string> = { breakfast: '08:30', lunch: '13:30', snacks: '17:00', dinner: '20:30' };
+
+/** The diary's meals in the coach's format, with the time each meal was logged. */
+function coachMeals(d: Diary | null): CoachMeal[] {
+  if (!d) return [];
+  return MEALS.filter((m) => d.meals[m].length).map((m) => {
+    const items = d.meals[m];
+    const stamps = items.map((e) => e.at).filter(Boolean).sort() as string[];
+    const time = stamps.length ? localISO(new Date(stamps[stamps.length - 1])) : `${d.date}T${SLOT_TIME[m]}:00`;
+    return {
+      id: `${d.date}-${m}`,
+      time,
+      meal_type: m === 'snacks' ? 'snack' : m,
+      items: items.map((e) => ({ food_id: e.foodId, name: e.name, qty: e.qty, unit: e.unit, kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat })),
+    };
+  });
+}
+
+interface Onboard { active: boolean; step: string | null; answers: Record<string, number> }
+
+interface ConversationValue {
+  date: string;
+  setDate: (d: string) => void;
+  diary: Diary | null;
+  refreshDiary: () => Promise<void>;
+  setDiary: (d: Diary) => void;
+  log: LogLine[];
+  pending: FoodPending | null;
+  confirmPending: () => Promise<void>;
+  cancelPending: () => void;
+  vstate: VoiceState;
+  handsFree: boolean;
+  thinking: boolean;
+  notice: string;
+  error: string;
+  caps: { sarvam: boolean; recognition: boolean } | null;
+  toggleMic: () => void;
+  stopAll: () => void;
+  send: (text: string) => void;
+  clearChat: () => Promise<void>;
+  chatId: number;
+  notes: string[];
+  removeNote: (i: number) => Promise<void>;
+  onboard: Onboard;
+  startOnboarding: () => void;
+  cancelOnboarding: () => void;
+  applyTargets: (t: Targets, weightKg: number) => Promise<void>;
+}
+
+const Ctx = createContext<ConversationValue | null>(null);
+
+export function useConversation() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useConversation outside ConversationProvider');
+  return v;
+}
+
+export function ConversationProvider({ children }: { children: ReactNode }) {
+  const [date, setDateState] = useState(today());
+  const [diary, setDiaryState] = useState<Diary | null>(null);
+  const [log, setLog] = useState<LogLine[]>([]);
+  const [pending, setPendingState] = useState<FoodPending | null>(null);
+  const [vstate, setVstate] = useState<VoiceState>('idle');
+  const [handsFree, setHandsFreeState] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [caps, setCaps] = useState<{ sarvam: boolean; recognition: boolean } | null>(null);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [onboard, setOnboardState] = useState<Onboard>({ active: false, step: null, answers: {} });
+  const [chatId, setChatId] = useState(0);
+
+  // Voice callbacks are registered once, so they read live values through refs.
+  const dateRef = useRef(date); dateRef.current = date;
+  const diaryRef = useRef<Diary | null>(null);
+  const pendingRef = useRef<FoodPending | null>(null);
+  const handsFreeRef = useRef(false);
+  const logRef = useRef<LogLine[]>([]);
+  const chatIdRef = useRef(0);
+  const notesRef = useRef<string[]>([]); notesRef.current = notes;
+  const onboardRef = useRef(onboard); onboardRef.current = onboard;
+  const idleRounds = useRef(0);
+
+  const setDiary = useCallback((d: Diary) => { diaryRef.current = d; setDiaryState(d); }, []);
+  const setPending = (p: FoodPending | null) => { pendingRef.current = p; setPendingState(p); };
+  const setHandsFree = (v: boolean) => { handsFreeRef.current = v; setHandsFreeState(v); };
+  const setOnboard = (o: Onboard) => { onboardRef.current = o; setOnboardState(o); };
+
+  const addLog = (who: Who, text: string, tag?: string) => {
+    logRef.current = [...logRef.current.slice(-39), { who, text, tag }];
+    setLog(logRef.current);
+    if (chatIdRef.current) void diaryApi.addMessage(chatIdRef.current, who, text).catch(() => { /* not saved; chat still works */ });
+  };
+
+  // The text appears the moment the voice starts, so what you read matches what you hear.
+  const reply = async (text: string, spoken?: string, tag?: string) => {
+    setThinking(false);
+    let shown = false;
+    await voice.say(spoken ?? text, () => { shown = true; addLog('coach', text, tag); });
+    if (!shown) addLog('coach', text, tag); // voice off or failed: still show it
+  };
+  const say2 = (f: (l: Lang) => string, lang: Lang, tag?: string) => reply(f(lang), voice.speaksHindi() ? undefined : f('en'), tag);
+
+  const refreshDiary = useCallback(async () => {
+    try { setDiary(await diaryApi.diary(dateRef.current)); setError(''); } catch (e) { setError(offlineMessage(e)); }
+  }, [setDiary]);
+
+  useEffect(() => { void refreshDiary(); }, [date, refreshDiary]);
+
+  useEffect(() => {
+    void voice.init().then(setCaps);
+    diaryApi.notes().then((r) => setNotes(r.notes)).catch(() => setNotes([]));
+    diaryApi.chats()
+      .then(async (r) => {
+        chatIdRef.current = r.current; setChatId(r.current);
+        const chat = await diaryApi.chat(r.current);
+        logRef.current = chat.messages.slice(-30).map((m) => ({ who: m.who, text: m.text }));
+        setLog(logRef.current);
+      })
+      .catch(() => { /* no saved chat yet */ });
+  }, []);
+
+  // ------------------------------------------------------------ targets → diary goals
+  const applyTargets = useCallback(async (t: Targets, weightKg: number) => {
+    setProfile({ targets: t });
+    try { await diaryApi.setGoals(goalsFrom(t, weightKg)); await refreshDiary(); } catch { /* diary offline: goals sync next time */ }
+  }, [refreshDiary]);
+
+  // ------------------------------------------------------------ onboarding
+  async function onboardTurn(step: string | null, answer: string) {
+    const o = onboardRef.current;
+    const lang = getProfile().lang;
+    setThinking(true);
+    try {
+      const r = await coachApi.onboard(step, answer, o.answers, lang);
+      if (r.done) {
+        const answers = r.profile;
+        setOnboard({ active: false, step: null, answers: {} });
+        setProfile({ age: answers.age, height_cm: answers.height_cm, weight_kg: answers.weight_kg, goal_weight_kg: answers.goal_weight_kg });
+        if (r.targets) await applyTargets(r.targets, answers.weight_kg);
+        setHandsFree(false);
+        await reply(r.text, r.speak, 'setup');
+        return;
+      }
+      setOnboard({ active: true, step: r.step, answers: r.profile });
+      await reply(r.text, r.speak, 'setup');
+    } catch (e) {
+      setHandsFree(false);
+      setError(offlineMessage(e));
+      setThinking(false);
+    }
+  }
+
+  const startOnboarding = () => {
+    voice.stopSpeaking();
+    setPending(null);
+    setError('');
+    setOnboard({ active: true, step: null, answers: {} });
+    setHandsFree(true); // answer by voice; the mic opens after each question
+    void onboardTurn(null, '').finally(() => resumeListening());
+  };
+
+  const cancelOnboarding = () => {
+    setOnboard({ active: false, step: null, answers: {} });
+    setHandsFree(false);
+    voice.stopListening();
+    voice.stopSpeaking();
+  };
+
+  // ------------------------------------------------------------ the main path
+  async function commitPending() {
+    const p = pendingRef.current;
+    if (!p) return;
+    setPending(null);
+    const d = await diaryApi.commit(dateRef.current, p);
+    setDiary(d);
+    await say2((l) => loggedText(p, d, l), langOf(logRef.current.at(-1)?.text ?? ''), 'diary');
+  }
+
+  async function askCoach(text: string, lang: Lang) {
+    const d = diaryRef.current;
+    const p = getProfile();
+    const history = logRef.current.slice(-7, -1).map((m) => ({ role: m.who === 'you' ? 'user' as const : 'assistant' as const, text: m.text }));
+    return coachApi.chat({
+      message: text,
+      lang: /[ऀ-ॿ]/.test(text) ? 'hi' : p.lang === 'en' && lang === 'en' ? 'en' : 'hi',
+      profile: { age: p.age, height_cm: p.height_cm, weight_kg: p.weight_kg, goal_weight_kg: p.goal_weight_kg, notes: notesRef.current },
+      meals: coachMeals(d),
+      now: localISO(),
+      history,
+      burned: d?.burned ?? 0,
+    });
+  }
+
+  async function handleUtterance(text: string) {
+    idleRounds.current = 0;
+    setNotice('');
+    setError('');
+    addLog('you', text);
+    const lang = langOf(text);
+    try {
+      if (onboardRef.current.active) return await onboardTurn(onboardRef.current.step, text);
+      setThinking(true);
+
+      const cur = pendingRef.current;
+      if (cur) {
+        const said = plain(text);
+        if (YES.test(said) && !NO.test(said)) return await commitPending();
+        if (NO.test(said) && !correctionOf(said)) { setPending(null); return await say2((l) => PHRASE.cancel[l], lang); }
+        setPending(null); // a correction or a new request: the diary brain decides
+      }
+
+      // Safety first, on everything (rules only, instant).
+      const guard = await coachApi.guard(text, getProfile().lang).catch(() => ({ blocked: false } as const));
+      if (guard.blocked && guard.text) return await reply(guard.text, guard.speak, 'safety');
+
+      // Questions start the coach right away, in parallel with the diary brain, to save a second.
+      const early = QUESTION.test(text) ? askCoach(text, lang).catch(() => null) : null;
+      const history = logRef.current.slice(-9, -1).map((m) => ({ who: m.who, text: m.text }));
+      const p = await diaryApi
+        .parse(text, cur ? { meal: cur.meal, items: cur.items } : null, { history, date: dateRef.current, chatId: chatIdRef.current })
+        .catch(() => ({ intent: 'unknown', text } as Parsed));
+      const coach = async () => {
+        const r = await (early ?? askCoach(text, lang).catch(() => null));
+        if (r?.text) return reply(r.text, r.speak, 'coach');
+        return say2((l) => PHRASE.unknown[l], lang);
+      };
+
+      switch (p.intent) {
+        case 'log_food': {
+          const good = p.items.filter((i) => i.foodId && i.confident);
+          const bad = p.items.filter((i) => !i.foodId || !i.confident);
+          if (!good.length) return await say2((l) => askAgainText(bad[0], l), lang);
+          const next = { ...p, items: good };
+          setPending(next);
+          return await say2((l) => `${bad.length ? `${skippedText(bad, l)} ` : ''}${confirmText(next, l)}`, lang, 'diary');
+        }
+        case 'log_water':
+        case 'log_exercise': {
+          const d = await diaryApi.commit(dateRef.current, p);
+          setDiary(d);
+          return await say2((l) => loggedText(p, d, l), lang, 'diary');
+        }
+        case 'undo':
+          setDiary(await diaryApi.commit(dateRef.current, p));
+          return await say2((l) => PHRASE.undo[l], lang, 'diary');
+        case 'query_remaining': {
+          const d = await diaryApi.diary(dateRef.current);
+          setDiary(d);
+          return await say2((l) => remainingText(d, l), lang, 'diary');
+        }
+        case 'query_diary': {
+          const d = await diaryApi.diary(dateRef.current);
+          setDiary(d);
+          return await say2((l) => diaryText(d, p.meal, l), lang, 'diary');
+        }
+        case 'end_chat':
+          setHandsFree(false);
+          return await say2((l) => PHRASE.bye[l], lang);
+        case 'chat':
+          if (p.remember) {
+            void diaryApi.notes().then((r) => setNotes(r.notes));
+            return await reply(p.reply, voice.speaksHindi() ? undefined : p.speak, 'yaad rakha');
+          }
+          return await coach();
+        default:
+          return await coach();
+      }
+    } catch (e) {
+      setHandsFree(false); // stop listening on a failure, or the mic hears the apology and loops
+      setError(offlineMessage(e));
+      await say2((l) => PHRASE.error[l], lang);
+    } finally {
+      setThinking(false);
+      resumeListening();
+    }
+  }
+
+  function resumeListening() {
+    // Short pause so the mic does not catch the tail of our own voice.
+    if (handsFreeRef.current) setTimeout(() => handsFreeRef.current && !voice.isSpeaking() && voice.startListening('conversation'), 700);
+  }
+
+  const latest = useRef(handleUtterance);
+  latest.current = handleUtterance;
+  useEffect(() => {
+    voice.onUtterance((t) => void latest.current(t));
+    voice.onState(setVstate);
+    voice.onEnded(() => {
+      if (!handsFreeRef.current || voice.isSpeaking()) return;
+      if (++idleRounds.current >= 3) {
+        setHandsFree(false);
+        setNotice('Kuch sunai nahi diya, mic band kar diya. Bolne ke liye phir dabaiye.');
+        return;
+      }
+      setTimeout(() => handsFreeRef.current && voice.startListening('conversation'), 400);
+    });
+    voice.onError((m) => { setError(m); setHandsFree(false); });
+    return () => voice.stopListening();
+  }, []);
+
+  const toggleMic = useCallback(() => {
+    if (voice.isSpeaking()) {
+      voice.stopSpeaking(); // talking over the coach cuts it off
+      setError('');
+      setHandsFree(true);
+      voice.startListening('conversation');
+      return;
+    }
+    if (handsFreeRef.current) {
+      setHandsFree(false);
+      voice.stopListening();
+    } else {
+      setError(''); setNotice('');
+      idleRounds.current = 0;
+      setHandsFree(true);
+      voice.startListening('conversation');
+    }
+  }, []);
+
+  const stopAll = useCallback(() => {
+    setHandsFree(false);
+    voice.stopListening();
+    voice.stopSpeaking();
+  }, []);
+
+  const send = useCallback((text: string) => {
+    const t = text.trim();
+    if (t) void latest.current(t);
+  }, []);
+
+  const clearChat = useCallback(async () => {
+    voice.stopSpeaking();
+    setPending(null);
+    const { id } = await diaryApi.newChat();
+    chatIdRef.current = id; setChatId(id);
+    logRef.current = [];
+    setLog([]);
+  }, []);
+
+  const removeNote = useCallback(async (i: number) => {
+    const r = await diaryApi.removeNote(i);
+    setNotes(r.notes);
+  }, []);
+
+  const value = useMemo<ConversationValue>(() => ({
+    date, setDate: setDateState, diary, refreshDiary, setDiary, log, pending,
+    confirmPending: () => commitPending().catch((e) => setError(offlineMessage(e))),
+    cancelPending: () => setPending(null),
+    vstate, handsFree, thinking, notice, error, caps, toggleMic, stopAll, send, clearChat, chatId, notes, removeNote,
+    onboard, startOnboarding, cancelOnboarding, applyTargets,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [date, diary, log, pending, vstate, handsFree, thinking, notice, error, caps, chatId, notes, onboard]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+function offlineMessage(e: unknown) {
+  return e instanceof TypeError ? 'Server tak nahi pahunch paye. Kya app chal raha hai (docker compose up)?' : (e as Error).message;
+}
