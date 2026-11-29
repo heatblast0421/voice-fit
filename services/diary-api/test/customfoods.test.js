@@ -75,3 +75,17 @@ test('new everyday foods are understood', () => {
     assert.equal(parseForSpellings(text, { hour: 13 }).items[0]?.foodId, id, text);
   }
 });
+
+import { fixVariants } from '../src/llm.js';
+test('a different variant of a table food is not logged as that food', () => {
+  const momo = { intent: 'log_food', meal: 'lunch', items: [{ raw: 'Veg Momos', foodId: 'momos', confident: true }] };
+  const r = fixVariants(momo, 'maine 1 plate chicken momos khaye');
+  assert.equal(r.items[0].foodId, null);
+  assert.equal(r.items[0].raw, 'chicken momos');
+  const idli = { intent: 'log_food', meal: 'breakfast', items: [{ raw: 'Idli', foodId: 'idli', confident: true }] };
+  assert.equal(fixVariants(idli, 'add 2 ragi idli').items[0].raw, 'ragi idli');
+  // the same variant, or no modifier, is left alone
+  const curry = { intent: 'log_food', meal: 'dinner', items: [{ raw: 'Chicken Curry', foodId: 'chicken-curry', confident: true }] };
+  assert.equal(fixVariants(curry, 'chicken curry khaya').items[0].foodId, 'chicken-curry');
+  assert.equal(fixVariants(momo, '6 momos khaye').items[0].foodId, 'momos');
+});

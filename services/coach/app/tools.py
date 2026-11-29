@@ -85,6 +85,8 @@ TOOL_SPECS = [
                     "when": {"type": "string", "enum": ["now", "general"]},
                     "injury": {"type": "string", "enum": ["knee", "back", "wrist", "shoulder", "pregnancy"],
                                "description": "Body part that hurts or condition, if the user mentioned one"},
+                    "just_ate": {"type": "boolean",
+                                 "description": "True if the user says they just ate or finished a meal (even if it is not logged)"},
                 },
                 "required": ["when"],
                 "additionalProperties": False,
@@ -354,9 +356,15 @@ def _diet(ctx: intents.Context) -> tuple[str, bool]:
     return diet, jain
 
 
-def exercise_advice(ctx: intents.Context, when: str = "general", injury: str | None = None) -> dict:
+def exercise_advice(ctx: intents.Context, when: str = "general", injury: str | None = None,
+                    just_ate: bool = False) -> dict:
     last = n.last_meal(ctx.meals)
     since = n.minutes_since(last, ctx.now) if last else None
+    if just_ate:  # the user's word beats the log: treat it as a meal 10 minutes ago
+        since = 10
+        ctx = intents.Context(**{**ctx.__dict__, "meals": [*ctx.meals, {"id": "just-ate", "meal_type": "meal",
+                                 "time": (ctx.now - __import__("datetime").timedelta(minutes=10)).isoformat(),
+                                 "items": [{"name": "meal", "qty": 1, "unit": "plate", "kcal": 450, "protein": 15, "carbs": 60, "fat": 15}]}]})
     out: dict = {}
     if when == "now":
         out["recommendation_now"] = intents.exercise("", ctx).text
@@ -372,6 +380,7 @@ def exercise_advice(ctx: intents.Context, when: str = "general", injury: str | N
             "fat_loss": "Strength training 2 to 3 days a week plus brisk walking most days; diet matters most.",
             "home_strength": "Squats, push-ups, lunges and plank; the Workout tab counts reps with the camera.",
             "cardio": "30 minutes brisk walk, cycling or skipping.",
+            "steps": "7,000 to 10,000 steps a day; if you walk less now, add about 1,000 a day each week.",
         }
     if since is not None and since < 60 and when != "now":
         out["timing_note"] = "Only if they will exercise right now: they ate under an hour ago, so keep it light for now."

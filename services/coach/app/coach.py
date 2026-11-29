@@ -59,6 +59,12 @@ def reply(message: str, profile: dict | None = None, meals: list[dict] | None = 
         result = llm.ask(message, ctx, history)
         if result:
             answer = result["text"]
+            if answer == llm.SELF_HARM_SENTINEL:
+                r = g.check_input("i want to die", lang)  # the helpline reply
+                return out("self_harm", r.text, r.speak, guarded="self_harm")
+            if answer == llm.ADULT_SENTINEL:
+                r = g.check_input("sex", lang)
+                return out("adult", r.text, r.speak, guarded="adult")
             if answer.strip().upper().startswith(llm.OFF_TOPIC_SENTINEL):
                 ref = g.refusal(lang)
                 return out("off_topic", ref.text, ref.speak, guarded="off_topic")
@@ -72,6 +78,12 @@ def reply(message: str, profile: dict | None = None, meals: list[dict] | None = 
     r = intents.answer(message, ctx)
     if r:
         return out(r.intent, r.text, r.speak, data=r.data)
+
+    # The AI is configured but was busy or unreachable: say so, instead of "I couldn't understand".
+    if use_ai and llm.available() and llm.last_error in ("rate_limited", "timeout"):
+        t = pick(lang, "Abhi thoda zyada load hai, ek second baad phir se poochiye.",
+                 "I'm a bit busy right now. Please ask me again in a moment.")
+        return out("busy", t)
 
     if not g.is_domain(message):
         ref = g.refusal(lang)

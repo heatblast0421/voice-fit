@@ -10,7 +10,7 @@ import { MET, hasNo, mealForHour, mergeItems, parseUtterance } from './parser.js
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 const UNITS = ['g', 'ml', 'l', 'katori', 'glass', 'cup', 'plate', 'piece', 'tbsp', 'tsp', 'scoop', 'handful', 'bottle'];
 const STRENGTH = ['pushup', 'squat', 'pullup', 'curl', 'press', 'lunge', 'plank', 'situp'];
-const TIMEOUT_MS = 4000;
+const TIMEOUT_MS = 7000; // a slow answer beats the rule parser guessing
 
 export const llmConfigured = (env = process.env) => Boolean(env.LLM_API_KEY && env.LLM_BASE_URL && env.LLM_MODEL);
 
@@ -47,10 +47,12 @@ ${context ? `Today so far: ${context}\n\n` : ''}${notes?.length ? `What the user
  "reply": "<only for chat or unknown>",
  "speak": "<only with reply: the same sentence in romanized Hinglish (Latin letters) for a text-to-speech voice>",
  "suggest": ["<ids from the table of EVERY food you recommend in reply; empty if you recommend none>"],
- "remember": "<only when the user states a lasting diet, allergy, dislike or goal: one short note such as \"vegetarian, no eggs, dairy allergy\"; otherwise leave out>"}
+ "remember": "<only when the user states a fact about THEMSELVES that lasts (\"I am vegetarian\", \"I don't eat eggs\", \"dairy allergy\"): one short note; never from a request (\"make me a vegetarian diet plan\", \"is whey safe?\"); otherwise leave out>"}
 
 Rules:
 - Use ONLY foodIds from the table. A food not in the table goes in "unmatched", never guess a nearby food.
+- Only log what the user says they ATE, DRANK or DID. These are NOT logs, they are "chat": questions and permission ("ek samosa kha loon?", "can I eat pizza?", "should I drink milk at night?", "am I drinking enough water?", "chai mein cheeni chhodni chahiye?"), plans and wishes ("kal pizza khaunga", "I want to gain muscle"), and negations ("gym nahi jaa paya", "aaj walk nahi ki", "maine kuch nahi khaya"). If a sentence logs food AND asks something ("2 roti khayi, ab kya exercise karun?"), return log_food for the food.
+- In "unmatched" give the FULL dish name as said ("chicken momos", "ragi idli"), never a single ingredient. If the table only has a different variant (veg momos for chicken momos, plain idli for ragi idli), put the dish in "unmatched" instead of the wrong variant.
 - Adding, logging or saying you ate a food is ALWAYS log_food, in any phrasing ("add moong dal chilla to my breakfast", "breakfast mein X add karo", "maine X khaya"), even when the food is not in the table: put it in "unmatched". Never reply that a food is not in the table or cannot be added; the app estimates unknown foods and offers to add them.
 - You are a woman (the coach's voice is female): in Hindi or Hinglish always use feminine first-person forms ("bata sakti hoon", "suggest karti hoon", "samajh gayi"), never "sakta hoon" or "karta hoon".
 - Number words: ek=1, do=2, teen=3, char=4, paanch=5, aadha=0.5, dedh=1.5, dhai=2.5 (also in Devanagari). With no unit said, use the food's default unit. "200 gram dal" means qty 200, unit g.
@@ -216,6 +218,29 @@ function dietClashes(parsed, notes) {
   return clashes(parsed.suggest, avoid);
 }
 
+const VARIANT_RE = /\b(chicken|mutton|fish|egg|anda|prawn|keema|paneer|ragi|oats|bajra|jowar)\s+([a-z]+)/gi;
+
+/**
+ * "chicken momos" mapped to Veg Momos, "ragi idli" to Idli: a different variant of a table food is not that food.
+ * Such an item becomes unmatched (so the app estimates the real dish) instead of logging the wrong one.
+ */
+export function fixVariants(parsed, text) {
+  if (parsed?.intent !== 'log_food') return parsed;
+  const said = String(text).toLowerCase();
+  let items = parsed.items;
+  for (const [, mod, word] of said.matchAll(VARIANT_RE)) {
+    items = items.map((i) => {
+      const food = i.foodId && FOOD_BY_ID[i.foodId];
+      if (!food) return i;
+      const names = [food.name.toLowerCase(), ...food.aliases.map((a) => a.toLowerCase())];
+      const isThisFood = names.some((n) => n.split(/\s+/).some((w) => w === word || w === word.replace(/e?s$/, '') || `${w}s` === word));
+      const sameVariant = names.some((n) => n.includes(mod));
+      return isThisFood && !sameVariant ? { raw: `${mod} ${word}`, foodId: null, confident: false, alternatives: [], hadAmount: true } : i;
+    });
+  }
+  return { ...parsed, items };
+}
+
 /**
  * Parse with the LLM. Returns null when the model is not configured or its answer does not check out;
  * throws on network or HTTP errors. The caller falls back to the rule parser in both cases.
@@ -223,7 +248,7 @@ function dietClashes(parsed, notes) {
 export async function llmParse(text, { hour, pending, history, context, notes, earlier, lang, env = process.env, fetchImpl = fetch } = {}) {
   if (!llmConfigured(env)) return null;
   const ask = (correction) => askModel(text, pending, { env, fetchImpl, hour, history, context, notes, earlier, correction, lang });
-  let parsed = toParsed(await ask(), { hour, pending });
+  let parsed = fixVariants(toParsed(await ask(), { hour, pending }), text);
 
   // The model is not trusted with allergies: check what it recommended against the user's saved diet.
   // One clash means one re-ask; a second clash means a safe fallback instead of a risky suggestion.

@@ -335,6 +335,12 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
         return say2((l) => PHRASE.unknown[l], lang);
       };
 
+      // The rule parser (used when the AI is busy) can mistake a question for a log ("am I drinking enough water?").
+      // A question it turned into a log goes to the coach instead.
+      if ((p as { source?: string }).source === 'rules' && QUESTION.test(text) && ['log_food', 'log_water', 'log_exercise'].includes(p.intent)) {
+        return await coach();
+      }
+
       switch (p.intent) {
         case 'log_food': {
           const good = p.items.filter((i) => i.foodId && i.confident);
@@ -351,7 +357,13 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
           if (!good.length) return await say2((l) => askAgainText(bad[0], l), lang);
           const next = { ...p, items: good };
           setPending(next);
-          return await say2((l) => `${bad.length ? `${skippedText(bad, l)} ` : ''}${confirmText(next, l)}`, lang, 'diary');
+          await say2((l) => `${bad.length ? `${skippedText(bad, l)} ` : ''}${confirmText(next, l)}`, lang, 'diary');
+          // "2 roti khayi, ab kya exercise karun?": log the food AND answer the question.
+          if (early) {
+            const r = await early;
+            if (r?.text && r.source !== 'guardrail') await reply(r.text, r.speak, 'coach');
+          }
+          return;
         }
         case 'log_water':
         case 'log_exercise': {
@@ -363,6 +375,8 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
           setDiary(await diaryApi.commit(dateRef.current, p));
           return await say2((l) => PHRASE.undo[l], lang, 'diary');
         case 'query_remaining': {
+          // "Am I drinking enough water?" is about water, not calories: the coach knows the water goal.
+          if (/paani|pani|water|पानी/i.test(text)) return await coach();
           const d = await diaryApi.diary(dateRef.current);
           setDiary(d);
           return await say2((l) => remainingText(d, l), lang, 'diary');
@@ -378,6 +392,11 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
         case 'chat':
           if (p.remember) {
             void diaryApi.notes().then((r) => setNotes(r.notes));
+            // A question or request that also mentioned a diet: the note is saved, the coach answers the question.
+            if (early) {
+              const r = await early;
+              if (r?.text) return await reply(r.text, r.speak, 'coach');
+            }
             return await reply(p.reply, voice.speaksHindi() || getProfile().lang === 'en' ? undefined : p.speak, 'yaad rakha');
           }
           return await coach();

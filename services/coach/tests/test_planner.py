@@ -93,3 +93,16 @@ def test_reps_are_round_numbers():
                     assert m["amount"] % 5 == 0
                 elif m["unit"] == "reps":
                     assert m["amount"] % 2 == 0 or m["amount"] % 5 == 0
+
+
+def test_back_pain_plan_has_no_duplicates_or_impact():
+    for d in planner.workout_plan(4, avoid=["back"])["days"]:
+        names = [m["exercise"] for m in d["moves"]]
+        assert len(names) == len(set(names)), names
+        assert not {"Jumping jacks", "Lunges", "Plank"} & set(names)
+
+
+def test_just_ate_applies_the_after_meal_rule_without_a_logged_meal():
+    r = tools.exercise_advice(ctx(), when="now", just_ate=True)
+    assert r["minutes_since_last_meal"] == 10 and "walk" in r["recommendation_now"].lower()
+    assert "brisk" not in r["recommendation_now"].lower()

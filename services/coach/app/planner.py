@@ -9,9 +9,9 @@ from . import nutrition as n
 # Home exercises. `camera` = the Workout tab can count reps and check form for it.
 EXERCISES = {
     "squat": {"name": "Squats", "hi": "Squats", "met": 5.0, "camera": True, "stresses": {"knee"}},
-    "lunge": {"name": "Lunges", "hi": "Lunges", "met": 4.0, "camera": True, "stresses": {"knee"}},
+    "lunge": {"name": "Lunges", "hi": "Lunges", "met": 4.0, "camera": True, "stresses": {"knee", "back"}},
     "pushup": {"name": "Push-ups", "hi": "Push-ups", "met": 3.8, "camera": True, "stresses": {"wrist", "shoulder"}},
-    "jumping_jack": {"name": "Jumping jacks", "hi": "Jumping jacks", "met": 8.0, "camera": True, "stresses": {"knee", "pregnancy"}},
+    "jumping_jack": {"name": "Jumping jacks", "hi": "Jumping jacks", "met": 8.0, "camera": True, "stresses": {"knee", "back", "pregnancy"}},
     "plank": {"name": "Plank", "hi": "Plank", "met": 3.3, "camera": True, "stresses": {"back", "wrist", "shoulder", "pregnancy"}},
     "glute_bridge": {"name": "Glute bridges", "hi": "Glute bridge", "met": 3.5, "camera": False, "stresses": set()},
     "wall_pushup": {"name": "Wall push-ups", "hi": "Wall push-ups", "met": 2.8, "camera": False, "stresses": set()},
@@ -69,11 +69,19 @@ def workout_plan(days: int = 3, minutes: int = 20, level: str = "beginner", focu
     out = []
     for d in range(days):
         moves = []
+        used: set[str] = set()
         for ex, sets, reps in template[d % len(template)]:
             if EXERCISES[ex]["stresses"] & avoid_set:
-                ex = SUBSTITUTE.get(ex, "brisk_walk")
-                if EXERCISES[ex]["stresses"] & avoid_set:
+                # first substitute that is safe and not already in today's list
+                options = [SUBSTITUTE.get(ex, "brisk_walk"), "brisk_walk", "yoga", "wall_pushup"]
+                ex = next((o for o in options if not EXERCISES[o]["stresses"] & avoid_set and o not in used), None)
+                if ex is None:
                     continue
+                if ex in ("brisk_walk", "yoga"):
+                    sets, reps = 1, 10
+            if ex in used:
+                continue
+            used.add(ex)
             e = EXERCISES[ex]
             amount = _scale(reps, level, ex)
             unit = "min" if ex in ("brisk_walk", "yoga", "cycling") else ("sec hold" if ex == "plank" else "reps")
