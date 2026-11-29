@@ -115,6 +115,11 @@ const KG_RE = /(\d+(?:\.\d+)?)\s*(?:kg|किलो)(?=\s|$)/;
 
 // Food aliases, normalised once. Latin aliases are in foods.js next to the Devanagari ones.
 const ALIASES = new Map(FOODS.map((f) => [f.id, f.aliases.map(normalise)]));
+// Foods registered later (AI estimates) are indexed the first time they are matched.
+const aliasesOf = (food) => {
+  if (!ALIASES.has(food.id)) ALIASES.set(food.id, food.aliases.map(normalise));
+  return ALIASES.get(food.id);
+};
 
 export { MET };
 
@@ -165,7 +170,7 @@ function matchFoods(tokens) {
   // Try the words as spoken, and again with a trailing plural "s" stripped ("rotis", "eggs").
   const stemmed = tokens.map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t));
   return FOODS.map((food) => {
-    const score = Math.max(...ALIASES.get(food.id).flatMap((a) => [aliasScore(tokens, a), aliasScore(stemmed, a)]));
+    const score = Math.max(...aliasesOf(food).flatMap((a) => [aliasScore(tokens, a), aliasScore(stemmed, a)]));
     return { food, score };
   })
     .filter((m) => m.score > 0)

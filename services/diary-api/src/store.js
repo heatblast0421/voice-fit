@@ -1,7 +1,7 @@
 // Tiny JSON-file store. No database: fine for a demo, one user, one process.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FOOD_BY_ID, nutrientsFor, toGrams } from './foods.js';
+import { FOOD_BY_ID, nutrientsFor, registerFood, toGrams } from './foods.js';
 
 export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 export const NUTRIENTS = ['kcal', 'carbs', 'fat', 'protein', 'sodium', 'sugar'];
@@ -10,12 +10,23 @@ const DEFAULT_GOALS = { kcal: 2000, carbs: 250, fat: 65, protein: 120, sodium: 2
 export class Store {
   constructor(file) {
     this.file = file;
-    this.data = { nextId: 1, foods: [], water: [], exercise: [], weights: [], notes: [], chats: [], goals: { ...DEFAULT_GOALS }, seeded: false };
+    this.data = { nextId: 1, foods: [], water: [], exercise: [], weights: [], notes: [], chats: [], customFoods: [], goals: { ...DEFAULT_GOALS }, seeded: false };
     try {
       this.data = { ...this.data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
     } catch {
       /* first run: start empty */
     }
+    for (const f of this.data.customFoods ?? []) registerFood(f); // foods estimated earlier stay known
+  }
+
+  /** Keep an AI-estimated food so it is known next time (and after a restart). */
+  addCustomFood(food) {
+    this.data.customFoods ??= [];
+    if (!this.data.customFoods.some((f) => f.id === food.id)) {
+      this.data.customFoods.push(food);
+      this.save();
+    }
+    return registerFood(food);
   }
 
   save() {
@@ -34,7 +45,7 @@ export class Store {
     if (!MEALS.includes(meal)) throw new Error(`unknown meal ${meal}`);
     const grams = toGrams(food, qty, unit);
     if (grams == null || !(qty > 0)) throw new Error(`bad quantity ${qty} ${unit}`);
-    const entry = { id: this.id(), date, meal, foodId, name: food.name, nameHi: food.nameHi, qty, unit, grams, ...nutrientsFor(food, grams), at: new Date().toISOString() };
+    const entry = { id: this.id(), date, meal, foodId, name: food.name, nameHi: food.nameHi, qty, unit, grams, ...nutrientsFor(food, grams), ...(food.estimated ? { estimated: true } : {}), at: new Date().toISOString() };
     this.data.foods.push(entry);
     this.save();
     return entry;

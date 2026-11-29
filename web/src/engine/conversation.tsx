@@ -5,7 +5,7 @@
 //  4. the diary brain decides: log food / water / exercise, undo, read the diary;
 //  5. questions and chat go to the AI coach, which sees the real diary and the user's targets.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api as diaryApi, MEALS, type Diary, type Parsed } from '../diary/api';
+import { api as diaryApi, MEALS, type Diary, type History, type Parsed } from '../diary/api';
 import { askAgainText, confirmText, correctionOf, diaryText, langOf, loggedText, NO, PHRASE, plain, remainingText, skippedText, YES, type Lang } from '../diary/replies';
 import { coachApi, localISO, type CoachMeal } from '../coach/api';
 import { getProfile, goalsFrom, setProfile, useProfile, type Targets } from '../shared/profile';
@@ -241,8 +241,18 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     await say2((l) => loggedText(p, d, l), replyLang(logRef.current.at(-1)?.text ?? ''), 'diary');
   }
 
+  // Recent days and weigh-ins for questions like "am I on track?" (cached for a minute).
+  const historyCache = useRef<{ at: number; data: History | null }>({ at: 0, data: null });
+  async function recentHistory(): Promise<History | null> {
+    if (Date.now() - historyCache.current.at < 60_000) return historyCache.current.data;
+    const data = await diaryApi.history(30).catch(() => null);
+    historyCache.current = { at: Date.now(), data };
+    return data;
+  }
+
   async function askCoach(text: string, lang: Lang) {
     const d = diaryRef.current;
+    const h = await recentHistory();
     const p = getProfile();
     const history = logRef.current.slice(-7, -1).map((m) => ({ role: m.who === 'you' ? 'user' as const : 'assistant' as const, text: m.text }));
     return coachApi.chat({
@@ -253,6 +263,10 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
       now: localISO(),
       history,
       burned: d?.burned ?? 0,
+      water_ml: d?.water_ml ?? 0,
+      water_goal_ml: d?.goals.water ?? 0,
+      days: (h?.days ?? []).slice(-15) as unknown as Record<string, unknown>[],
+      weights: h?.weights ?? [],
     });
   }
 

@@ -1,5 +1,6 @@
 import express from 'express';
 import { FOODS, FOOD_BY_ID } from './foods.js';
+import { resolveUnmatched } from './estimate.js';
 import { llmConfigured, llmParse } from './llm.js';
 import { parseUtterance } from './parser.js';
 import { seedDemo } from './seed.js';
@@ -79,7 +80,8 @@ app.post('/api/parse', h(async (req) => {
       const parsed = await llmParse(text, { hour, pending, history, context: todaySummary(dateOf(date)), notes: store.data.notes, earlier: store.earlierMessages(Number(chatId)), lang: lang === 'en' ? 'en' : 'hi' });
       if (parsed) {
         if (parsed.remember) store.addNote(parsed.remember); // the coach said "noted": really keep it
-        return parsed;
+        // A food that is not in our table gets an AI estimate (marked "estimated") instead of a refusal.
+        return await resolveUnmatched(parsed, { store });
       }
     } catch (e) {
       console.warn('llm failed, using rules:', e.message);

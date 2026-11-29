@@ -47,6 +47,8 @@ export const coachApi = {
   chat: (body: {
     message: string; lang: string; profile: Record<string, unknown>; meals: CoachMeal[];
     now: string; history: { role: 'user' | 'assistant'; text: string }[]; burned: number;
+    water_ml?: number; water_goal_ml?: number;
+    days?: Record<string, unknown>[]; weights?: { date: string; kg: number }[];
   }) => post<CoachReply>('chat', body),
   onboard: (step: string | null, answer: string, profile: Record<string, number>, lang: string) =>
     post<OnboardReply>('onboard', { step, answer, profile, lang }),

@@ -16,7 +16,8 @@ export const llmConfigured = (env = process.env) => Boolean(env.LLM_API_KEY && e
 
 const latin = (s) => !/[ऀ-ॿ]/.test(s);
 // One line per food, with the nutrition of its default serving worked out by us, so advice quotes real numbers.
-const FOOD_TABLE = FOODS.map((f) => {
+// A function, not a constant: foods learned at runtime (AI estimates) join the list.
+const foodTable = () => FOODS.map((f) => {
   const unit = defaultUnit(f);
   const grams = toGrams(f, 1, unit);
   const n = nutrientsFor(f, grams);
@@ -29,13 +30,13 @@ function systemPrompt(pending, defaultMeal, context, script, notes, earlier) {
   return `You are the understanding layer of a voice food and fitness diary used in India. The user speaks Hindi (often written in Devanagari), Hinglish or English. Convert ONE sentence into JSON. Reply with JSON only.
 
 Food table (id | name | english/hinglish aliases | hindi | units, the first is the default | nutrition of one default serving, and what it contains if dairy/egg/chicken/fish):
-${FOOD_TABLE}
+${foodTable()}
 
 ${context ? `Today so far: ${context}\n\n` : ''}${notes?.length ? `What the user told you to remember (always respect it): ${notes.join('; ')}\n\n` : ''}${earlier ? `Earlier chats (before the user cleared the screen; use them as background, do not repeat them):\n${earlier}\n\n` : ''}JSON shape:
 {"intent": "log_food" | "log_water" | "log_exercise" | "query_remaining" | "query_diary" | "undo" | "end_chat" | "chat" | "unknown",
  "meal": "breakfast" | "lunch" | "dinner" | "snacks",
  "items": [{"foodId": "<id from the table>", "qty": <number>, "unit": "<one of its units, or g or ml>"}],
- "unmatched": ["<foods said that are NOT in the table>"],
+ "unmatched": [{"name": "<a food said that is NOT in the table, as the user said it>", "qty": <number>, "unit": "<unit said, or piece/katori/plate/glass/cup>"}],
  "ml": <number>,
  "exercise": {"kind": "cardio" | "strength", "name": "walk|run|cycling|swim|yoga|gym|pushup|squat|pullup|curl|press|lunge|plank|situp", "minutes": <number>, "sets": <number>, "reps": <number>, "weight": <kg or null>},
  "reply": "<only for chat or unknown>",
@@ -44,7 +45,9 @@ ${context ? `Today so far: ${context}\n\n` : ''}${notes?.length ? `What the user
  "remember": "<only when the user states a lasting diet, allergy, dislike or goal: one short note such as \"vegetarian, no eggs, dairy allergy\"; otherwise leave out>"}
 
 Rules:
-- Use ONLY foodIds from the table. A food not in the table goes in "unmatched", never guess a nearby food.
+- Use ONLY foodIds from the table. A food not in the table goes in "unmatched" (with its amount), never guess a nearby food.
+- Adding, logging or saying you ate a food is ALWAYS log_food, in any phrasing ("add moong dal chilla to my breakfast", "breakfast mein X add karo", "maine X khaya"), even when the food is not in the table: put it in "unmatched". Never reply that a food is not in the table or cannot be added; the app estimates unknown foods itself.
+- You are a woman (the coach's voice is female): in Hindi or Hinglish always use feminine first-person forms ("bata sakti hoon", "suggest karti hoon", "samajh gayi"), never "sakta hoon" or "karta hoon".
 - Number words: ek=1, do=2, teen=3, char=4, paanch=5, aadha=0.5, dedh=1.5, dhai=2.5 (also in Devanagari). With no unit said, use the food's default unit. "200 gram dal" means qty 200, unit g.
 - "How many calories in 2 roti and dal?" is still log_food; the app shows the calories and asks to confirm.
 - end_chat means the user is closing the conversation for now and nothing is pending. Decide from the MEANING and the earlier messages, never from a keyword. "thanks bhai", "bye", "ok shukriya, bas itna hi", "that's all, thanks" after you have answered are end_chat. These are NOT end_chat: a thank-you followed by a request or question ("thanks, ab 2 roti log karo", "thanks, ek aur sawaal hai"), "bas 2 roti" (bas means only), a thank-you while a question of yours is still unanswered or a meal waits for confirmation, and a thank-you inside a longer message. When you are unsure, do NOT end: answer as chat with one very short friendly line ("Koi baat nahi! Aur kuch?") so the mic stays open. Speech-to-text often mishears "bhai" as "Wayne", "buy" or "by", so "Thanks, Wayne" alone is end_chat.
@@ -136,9 +139,11 @@ export function toParsed(out, { hour, pending } = {}) {
       const taken = new Set(items.map((i) => i.foodId));
       const alreadyCounted = (raw) =>
         parseUtterance(raw, { hour }).items?.some((i) => i.foodId && taken.has(i.foodId));
+      // "unmatched" entries are {name, qty, unit} (older prompts: plain strings).
       const unmatched = (Array.isArray(out.unmatched) ? out.unmatched : [])
-        .map(String).filter((s) => s && !alreadyCounted(s)).slice(0, 3)
-        .map((raw) => ({ raw, foodId: null, confident: false, alternatives: [], hadAmount: true }));
+        .map((u) => (u && typeof u === 'object' ? { raw: String(u.name ?? '').trim(), qty: Number(u.qty) > 0 ? Number(u.qty) : 1, unit: typeof u.unit === 'string' ? u.unit : undefined } : { raw: String(u ?? '').trim(), qty: 1 }))
+        .filter((u) => u.raw && !alreadyCounted(u.raw)).slice(0, 3)
+        .map((u) => ({ ...u, foodId: null, confident: false, alternatives: [], hadAmount: true }));
       if (!items.length && !unmatched.length) return null;
       const meal = MEALS.includes(out.meal) ? out.meal : (pending?.meal ?? mealForHour(hour ?? new Date().getHours()));
       return { intent: 'log_food', meal, items: [...items, ...unmatched], source: 'llm' };

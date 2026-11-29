@@ -17,13 +17,17 @@ from .lang import detect_lang, pick
 
 def reply(message: str, profile: dict | None = None, meals: list[dict] | None = None,
           now: datetime | None = None, lang_hint: str = "hi", history: list[dict] | None = None,
-          use_ai: bool = True, burned: float = 0) -> dict:
+          use_ai: bool = True, burned: float = 0, water_ml: float = 0, water_goal_ml: float = 0,
+          days: list[dict] | None = None, weights: list[dict] | None = None) -> dict:
     message = g.trim_input(message)
     lang = detect_lang(message, default=lang_hint if lang_hint in ("hi", "en") else "hi")
     profile = targets.apply(profile or {})
     meals = meals or []
     now = now or datetime.now()
-    ctx = intents.Context(profile=profile, meals=meals, now=now, lang=lang, burned=float(burned or 0))
+    ctx = intents.Context(profile=profile, meals=meals, now=now, lang=lang, burned=float(burned or 0),
+                          water_ml=float(water_ml or 0), water_goal_ml=float(water_goal_ml or 0),
+                          days=[d for d in (days or []) if isinstance(d, dict)],
+                          weights=[w for w in (weights or []) if isinstance(w, dict)])
 
     def out(intent: str, text: str, speak: str | None = None, guarded: str | None = None,
             source: str = "rules", data: dict | None = None):

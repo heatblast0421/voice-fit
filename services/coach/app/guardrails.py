@@ -20,7 +20,7 @@ from .lang import pick
 from .nutrition import normalize
 
 MAX_INPUT_CHARS = 500
-MAX_OUTPUT_CHARS = 700
+MAX_OUTPUT_CHARS = 900  # room for a short day-by-day plan
 
 
 @dataclass

@@ -2,7 +2,7 @@ export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
 export const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
 
 export interface Nutrients { kcal: number; carbs: number; fat: number; protein: number; sodium: number; sugar: number }
-export interface Entry extends Nutrients { id: number; date: string; meal: Meal; foodId: string; name: string; nameHi?: string; qty: number; unit: string; grams: number; at?: string }
+export interface Entry extends Nutrients { id: number; date: string; meal: Meal; foodId: string; name: string; nameHi?: string; qty: number; unit: string; grams: number; at?: string; estimated?: boolean }
 export interface Exercise {
   id: number; kind: 'cardio' | 'strength'; name: string;
   minutes?: number; kcal?: number; sets?: number; reps?: number; weight?: number | null; at?: string;
@@ -25,7 +25,7 @@ export interface Diary {
 
 export interface ParsedItem extends Partial<Nutrients> {
   raw: string; foodId: string | null; name?: string; nameHi?: string; qty?: number; unit?: string; grams?: number;
-  confident: boolean; alternatives: { id: string; name: string }[];
+  confident: boolean; estimated?: boolean; alternatives: { id: string; name: string }[];
 }
 export type Parsed =
   | { intent: 'log_food'; meal: Meal; items: ParsedItem[] }

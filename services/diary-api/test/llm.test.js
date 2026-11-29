@@ -56,7 +56,7 @@ test('calories come from our table, never from the model', async () => {
 });
 
 test('an invented food id is dropped; with nothing left it falls back to the rules', async () => {
-  answer = { intent: 'log_food', items: [{ foodId: 'pizza', qty: 1, unit: 'piece' }] };
+  answer = { intent: 'log_food', items: [{ foodId: 'unicorn-burger', qty: 1, unit: 'piece' }] };
   const r = await parse('2 roti');
   assert.equal(r.source, 'rules');
   assert.equal(r.items[0].foodId, 'roti');

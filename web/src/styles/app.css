@@ -375,3 +375,6 @@
 @media (max-width: 420px) { .lang-pick { grid-template-columns: 1fr; } }
 .goal-calc { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 14px; }
 .goal-calc p { margin: 0; max-width: 40ch; }
+
+/* AI-estimated food (not in the table) */
+.est { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; vertical-align: 2px; background: var(--haldi-soft); color: var(--haldi-deep); }
