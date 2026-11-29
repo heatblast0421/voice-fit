@@ -11,9 +11,10 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+from . import foodsource
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
-FOODS: list[dict] = json.loads((DATA_DIR / "foods.json").read_text("utf-8"))["foods"]
 MEAL_IDEAS: list[dict] = json.loads((DATA_DIR / "meal-ideas.json").read_text("utf-8"))["ideas"]
 
 # MET values, approximate (Compendium of Physical Activities).
@@ -72,12 +73,17 @@ def contains_term(haystack: str, term: str) -> int:
         start = i + 1
 
 
-# Longest alias first so "masala dosa" wins over "dosa".
-_ALIASES = sorted(
-    ((normalize(a), f) for f in FOODS for a in f["aliases"]),
-    key=lambda x: len(x[0]),
-    reverse=True,
-)
+_alias_cache: tuple = (None, [])
+
+
+def _aliases() -> list[tuple[str, dict]]:
+    """Longest alias first so "masala dosa" wins over "dosa". Rebuilt only when the food list changes."""
+    global _alias_cache
+    foods = foodsource.foods()
+    if _alias_cache[0] is not foods:
+        _alias_cache = (foods, sorted(((normalize(a), f) for f in foods for a in f["aliases"]),
+                                      key=lambda x: len(x[0]), reverse=True))
+    return _alias_cache[1]
 
 
 def find_foods(text: str) -> list[dict]:
@@ -89,7 +95,7 @@ def find_foods(text: str) -> list[dict]:
     masked = t
     found: list[tuple[int, dict]] = []
     seen: set[str] = set()
-    for alias, food in _ALIASES:
+    for alias, food in _aliases():
         if food["id"] in seen or not alias:
             continue
         i = contains_term(masked, alias)

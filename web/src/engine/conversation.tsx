@@ -5,12 +5,13 @@
 //  4. the diary brain decides: log food / water / exercise, undo, read the diary;
 //  5. questions and chat go to the AI coach, which sees the real diary and the user's targets.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api as diaryApi, MEALS, type Diary, type History, type Parsed } from '../diary/api';
-import { askAgainText, confirmText, correctionOf, diaryText, langOf, loggedText, NO, PHRASE, plain, remainingText, skippedText, YES, type Lang } from '../diary/replies';
+import { api as diaryApi, MEALS, type Diary, type FoodEstimate, type History, type Parsed } from '../diary/api';
+import { askAgainText, bodyFatSavedText, confirmText, estimateOfferText, foodSkippedText, correctionOf, diaryText, langOf, loggedText, NO, PHRASE, plain, remainingText, skippedText, YES, type Lang } from '../diary/replies';
 import { coachApi, localISO, type CoachMeal } from '../coach/api';
-import { getProfile, goalsFrom, setProfile, useProfile, type Targets } from '../shared/profile';
+import { coachProfile, getProfile, goalsFrom, setProfile, useProfile, type Activity, type GoalType, type Targets } from '../shared/profile';
 import { voice, type VoiceState } from '../voice';
 import { CALC_GOAL, suggestGoalWeight } from '../shared/healthyWeight';
+import { bodyFatOf } from '../shared/bodyFat';
 
 export type Who = 'you' | 'coach';
 export interface LogLine { who: Who; text: string; tag?: string }
@@ -38,7 +39,7 @@ function coachMeals(d: Diary | null): CoachMeal[] {
   });
 }
 
-interface Onboard { active: boolean; step: string | null; answers: Record<string, number>; /** log length when setup began, so old chat is not shown as an answer */ from?: number }
+interface Onboard { active: boolean; step: string | null; answers: Record<string, number | string>; /** log length when setup began, so old chat is not shown as an answer */ from?: number }
 
 interface ConversationValue {
   date: string;
@@ -112,6 +113,8 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
   const notesRef = useRef<string[]>([]); notesRef.current = notes;
   const onboardRef = useRef(onboard); onboardRef.current = onboard;
   const idleRounds = useRef(0);
+  // A food the AI estimated, waiting for "haan" / "nahi".
+  const pendingFoodRef = useRef<{ def: FoodEstimate; text: string } | null>(null);
 
   const setDiary = useCallback((d: Diary) => { diaryRef.current = d; setDiaryState(d); }, []);
   const setPending = (p: FoodPending | null) => { pendingRef.current = p; setPendingState(p); };
@@ -170,7 +173,7 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     const o = onboardRef.current;
     // Goal weight: "calculate it for me" becomes a healthy target from the answers so far.
     if (step === 'goal_weight_kg' && CALC_GOAL.test(answer) && o.answers.height_cm && o.answers.weight_kg) {
-      answer = `${suggestGoalWeight({ age: o.answers.age ?? 30, height_cm: o.answers.height_cm, weight_kg: o.answers.weight_kg }).kg} kg`;
+      answer = `${suggestGoalWeight({ age: Number(o.answers.age ?? 30), height_cm: Number(o.answers.height_cm), weight_kg: Number(o.answers.weight_kg) }).kg} kg`;
     }
     const lang = getProfile().lang;
     setThinking(true);
@@ -179,8 +182,8 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
       if (r.done) {
         const answers = r.profile;
         setOnboard({ active: false, step: null, answers: {} });
-        setProfile({ age: answers.age, height_cm: answers.height_cm, weight_kg: answers.weight_kg, goal_weight_kg: answers.goal_weight_kg });
-        if (r.targets) await applyTargets(r.targets, answers.weight_kg);
+        setProfile({ age: Number(answers.age), height_cm: Number(answers.height_cm), weight_kg: Number(answers.weight_kg), goal_weight_kg: Number(answers.goal_weight_kg), goal_type: answers.goal_type as GoalType, activity: answers.activity as Activity });
+        if (r.targets) await applyTargets(r.targets, Number(answers.weight_kg));
         setHandsFree(false);
         await reply(r.text, r.speak, 'setup');
         return;
@@ -220,7 +223,7 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
   const calcGoal = () => {
     const o = onboardRef.current;
     if (o.step !== 'goal_weight_kg' || !o.answers.height_cm || !o.answers.weight_kg) return;
-    const kg = suggestGoalWeight({ age: o.answers.age ?? 30, height_cm: o.answers.height_cm, weight_kg: o.answers.weight_kg }).kg;
+    const kg = suggestGoalWeight({ age: Number(o.answers.age ?? 30), height_cm: Number(o.answers.height_cm), weight_kg: Number(o.answers.weight_kg) }).kg;
     void handleUtteranceRef.current(`${kg} kg`);
   };
 
@@ -250,6 +253,18 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     return data;
   }
 
+  async function saveBodyFat(bf: number, lang: Lang) {
+    const prof = { ...getProfile(), body_fat_pct: bf };
+    let t: Targets | null = null;
+    if (prof.age && prof.height_cm && prof.weight_kg) {
+      const r = await coachApi.targets(coachProfile(prof));
+      if ('complete' in r && r.complete) t = r;
+    }
+    setProfile({ body_fat_pct: bf });
+    if (t) await applyTargets(t, prof.weight_kg as number);
+    return await say2((l) => bodyFatSavedText(bf, t, l), lang, 'diary');
+  }
+
   async function askCoach(text: string, lang: Lang) {
     const d = diaryRef.current;
     const h = await recentHistory();
@@ -258,7 +273,7 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     return coachApi.chat({
       message: text,
       lang: p.lang === 'en' && lang === 'en' ? 'en' : 'hi',
-      profile: { age: p.age, height_cm: p.height_cm, weight_kg: p.weight_kg, goal_weight_kg: p.goal_weight_kg, notes: notesRef.current },
+      profile: { ...coachProfile(p), notes: notesRef.current },
       meals: coachMeals(d),
       now: localISO(),
       history,
@@ -270,15 +285,27 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     });
   }
 
-  async function handleUtterance(text: string) {
+  async function handleUtterance(text: string, replay = false) {
     idleRounds.current = 0;
     setNotice('');
     setError('');
-    addLog('you', text);
+    if (!replay) addLog('you', text);
     const lang = replyLang(text);
     try {
       if (onboardRef.current.active) return await onboardTurn(onboardRef.current.step, text);
       setThinking(true);
+
+      // An AI-estimated food is waiting for an answer: yes adds it to the food list, then the sentence is run again.
+      const food = pendingFoodRef.current;
+      if (food) {
+        pendingFoodRef.current = null;
+        const said = plain(text);
+        if (YES.test(said) && !NO.test(said)) {
+          await diaryApi.addFood(food.def);
+          return await handleUtterance(food.text, true);
+        }
+        if (NO.test(said)) return await say2((l) => foodSkippedText(l), lang);
+      }
 
       const cur = pendingRef.current;
       if (cur) {
@@ -287,6 +314,10 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
         if (NO.test(said) && !correctionOf(said)) { setPending(null); return await say2((l) => PHRASE.cancel[l], lang); }
         setPending(null); // a correction or a new request: the diary brain decides
       }
+
+      // Body fat said anywhere ("my body fat is 17%", or "17%" right after the coach asked): save it and refresh the numbers.
+      const bf = bodyFatOf(text, [...logRef.current].reverse().find((m) => m.who === 'coach')?.text ?? '');
+      if (bf !== null) return await saveBodyFat(bf, lang);
 
       // Safety first, on everything (rules only, instant).
       const guard = await coachApi.guard(text, getProfile().lang).catch(() => ({ blocked: false } as const));
@@ -308,6 +339,15 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
         case 'log_food': {
           const good = p.items.filter((i) => i.foodId && i.confident);
           const bad = p.items.filter((i) => !i.foodId || !i.confident);
+          // A food that is not in the list: let the AI estimate one serving and offer to add it (nothing saved until "yes").
+          const unknown = bad.find((i) => !i.foodId);
+          if (unknown) {
+            const est = await diaryApi.estimateFood(unknown.raw).catch(() => null);
+            if (est) {
+              pendingFoodRef.current = { def: est, text };
+              return await say2((l) => estimateOfferText(est, l), lang, 'diary');
+            }
+          }
           if (!good.length) return await say2((l) => askAgainText(bad[0], l), lang);
           const next = { ...p, items: good };
           setPending(next);

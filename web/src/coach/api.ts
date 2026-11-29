@@ -24,7 +24,7 @@ export interface OnboardReply {
   text: string;
   speak: string;
   lang: 'hi' | 'en';
-  profile: Record<string, number>;
+  profile: Record<string, number | string>;
   done: boolean;
   targets?: Targets;
   guardrail?: string;
@@ -50,7 +50,7 @@ export const coachApi = {
     water_ml?: number; water_goal_ml?: number;
     days?: Record<string, unknown>[]; weights?: { date: string; kg: number }[];
   }) => post<CoachReply>('chat', body),
-  onboard: (step: string | null, answer: string, profile: Record<string, number>, lang: string) =>
+  onboard: (step: string | null, answer: string, profile: Record<string, number | string>, lang: string) =>
     post<OnboardReply>('onboard', { step, answer, profile, lang }),
   targets: (profile: Record<string, unknown>) =>
     post<Targets | { complete: false; missing: string[] }>('targets', profile),

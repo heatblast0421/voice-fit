@@ -160,7 +160,7 @@ export default function Aaj() {
                   {items.map((e) => (
                     <div className="line" key={e.id}>
                       <div>
-                        <p className="line-name">{e.name}{e.estimated && <span className="est" title="AI estimate">andaaza</span>}</p>
+                        <p className="line-name">{e.name}</p>
                         <p className="line-sub">{qtyWord(e.qty)} {e.unit} · {Math.round(e.grams)} g · <b className="m-p">P</b> {round1(e.protein)} <b className="m-c">C</b> {round1(e.carbs)} <b className="m-f">F</b> {round1(e.fat)}</p>
                       </div>
                       <div className="line-end">

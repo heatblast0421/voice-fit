@@ -109,10 +109,10 @@ class VoiceImpl implements Voice {
   private speaker = ''; // chosen Hinglish Sarvam voice id; empty = the server's default
   private speakerEn = ''; // chosen English Sarvam voice id
   private lang: 'en' | 'hi' = 'en'; // coach language: English (default) or Hinglish
-  // Who turns speech into text: the browser (streams while you talk, fastest; default) or Sarvam (better
-  // Hinglish and works in Safari/Firefox). Benchmarked: Sarvam itself answers in ~0.3 s; the felt lag came
-  // from waiting for silence and reopening the mic each turn.
-  private engine: ListenEngine = 'browser';
+  // Who turns speech into text: Sarvam (default when its key is set: better Hinglish, works in every browser,
+  // and it answers in ~0.3 s) or the browser's own recognition (streams while you talk, but misses words and
+  // drops out). Without a Sarvam key the browser is used whatever this says.
+  private engine: ListenEngine = 'sarvam';
   private micStream: MediaStream | null = null;
   private micTimer: ReturnType<typeof setTimeout> | undefined;
   private numbers: NumberStyle = 'en'; // how numbers are spoken: English words (Hinglish habit) or Hindi
@@ -137,7 +137,7 @@ class VoiceImpl implements Voice {
       this.speakerEn = localStorage.getItem(SPEAKER_KEY_EN) ?? '';
       this.pace = Number(localStorage.getItem(PACE_KEY)) || this.pace;
       if (localStorage.getItem(NUMBERS_KEY) === 'hi') this.numbers = 'hi';
-      if (localStorage.getItem(ENGINE_KEY) === 'sarvam') this.engine = 'sarvam';
+      if (localStorage.getItem(ENGINE_KEY) === 'browser') this.engine = 'browser';
     } catch { /* storage blocked: use the defaults */ }
     try {
       this.sarvam = Boolean((await (await fetch('/api/diary/status')).json()).sarvam);

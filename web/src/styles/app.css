@@ -376,5 +376,30 @@
 .goal-calc { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 14px; }
 .goal-calc p { margin: 0; max-width: 40ch; }
 
-/* AI-estimated food (not in the table) */
-.est { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; vertical-align: 2px; background: var(--haldi-soft); color: var(--haldi-deep); }
+/* Onboarding answer choices (goal, activity) and the Profile plan and body metrics */
+.choices { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.choice { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.05); color: var(--ink); }
+.choice:hover, .choice:focus-visible { border-color: rgba(94, 231, 255, 0.55); }
+.choice span { font-size: 13px; color: var(--ink-3); }
+.field-select { grid-column: 1 / -1; }
+.opt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.opt-list li { font-size: 13px; color: var(--ink-3); }
+.opt-list li.on { color: var(--ink); }
+.opt-list b { color: var(--ink); }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0; }
+.stat-grid div { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; }
+.stat-grid dt { font-size: 12px; color: var(--ink-3); font-weight: 600; }
+.stat-grid dd { margin: 2px 0 0; font-size: 20px; font-weight: 800; }
+.stat-grid dd small { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-left: 3px; }
+.stat-grid .est dd::after { content: ' ~est.'; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+
+/* Foods screen */
+.food-search { margin-bottom: 8px; padding-right: 0; }
+.food-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.food-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.food-row:first-child { border-top: 0; }
+.food-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.food-kcal { font-weight: 800; font-size: 18px; white-space: nowrap; }
+.food-kcal small { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-left: 3px; }
+.badge { margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--on-accent); background: var(--grad); border-radius: var(--r-pill); padding: 2px 8px; }
+.btn.sm { min-height: 32px; padding: 0 12px; font-size: 13px; margin: 4px; }

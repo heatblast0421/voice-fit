@@ -45,6 +45,7 @@ export const Icon = {
   home: svg(path('M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z')),
   coach: svg(path('M4 5h16v11H9l-5 4z')),
   workout: svg(path('M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11')),
+  food: svg(path('M6 3v7a3 3 0 0 0 6 0V3M9 3v18M17 3c-2.2 2-2.8 5-2.8 8.5H17V21')),
   me: svg(<><circle cx="12" cy="8.5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.8" />{path('M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5')}</>),
   water: svg(<path fill="currentColor" d="M12 3s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11Z" />, 16),
   flame: svg(<path fill="currentColor" d="M12 2c1 3.5 5 5.6 5 11a5 5 0 0 1-10 0c0-2.6 1.3-4.3 2.6-5.6.2 1.7 1 2.8 2.2 3.3C11.4 8 11.2 4.7 12 2Z" />, 16),

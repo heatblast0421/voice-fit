@@ -2,7 +2,7 @@ export type Meal = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
 export const MEALS: Meal[] = ['breakfast', 'lunch', 'dinner', 'snacks'];
 
 export interface Nutrients { kcal: number; carbs: number; fat: number; protein: number; sodium: number; sugar: number }
-export interface Entry extends Nutrients { id: number; date: string; meal: Meal; foodId: string; name: string; nameHi?: string; qty: number; unit: string; grams: number; at?: string; estimated?: boolean }
+export interface Entry extends Nutrients { id: number; date: string; meal: Meal; foodId: string; name: string; nameHi?: string; qty: number; unit: string; grams: number; at?: string }
 export interface Exercise {
   id: number; kind: 'cardio' | 'strength'; name: string;
   minutes?: number; kcal?: number; sets?: number; reps?: number; weight?: number | null; at?: string;
@@ -25,7 +25,7 @@ export interface Diary {
 
 export interface ParsedItem extends Partial<Nutrients> {
   raw: string; foodId: string | null; name?: string; nameHi?: string; qty?: number; unit?: string; grams?: number;
-  confident: boolean; estimated?: boolean; alternatives: { id: string; name: string }[];
+  confident: boolean; alternatives: { id: string; name: string }[];
 }
 export type Parsed =
   | { intent: 'log_food'; meal: Meal; items: ParsedItem[] }
@@ -42,6 +42,15 @@ export interface HistoryDay {
   date: string; kcal: number; protein: number; carbs: number; fat: number; water_ml: number; burned: number; workouts: number;
   goal_kcal: number; goal_protein: number; goal_water: number; logged: boolean;
 }
+export interface Food {
+  id: string; name: string; nameHi?: string; aliases: string[]; servings: Record<string, number>;
+  per100: Nutrients; custom: boolean;
+}
+/** A food to add: nutrition is for ONE serving (e.g. 1 piece of 80 g). */
+export interface FoodDef { name: string; aliases?: string; unit: string; grams: number; kcal: number; protein: number; carbs: number; fat: number }
+export interface FoodEstimate extends Omit<FoodDef, "aliases"> { aliases?: string[]; note?: string }
+export const FOOD_UNITS = ['piece', 'katori', 'glass', 'cup', 'plate', 'tbsp', 'tsp', 'scoop', 'handful', 'bottle'];
+
 export interface History { goals: Nutrients & { water: number }; days: HistoryDay[]; weights: { date: string; kg: number }[] }
 
 async function json<T>(r: Response): Promise<T> {
@@ -72,6 +81,11 @@ export const api = {
   addWater: (date: string, ml: number) => post<Diary>('/api/diary/diary/water', { date, ml }),
   setGoals: (goals: Partial<Nutrients & { water: number }>) =>
     fetch('/api/diary/goals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goals) }).then((r) => json<Nutrients & { water: number }>(r)),
+  foods: () => fetch('/api/diary/foods?all=1').then((r) => json<Food[]>(r)),
+  addFood: (def: Omit<FoodDef, 'aliases'> & { aliases?: string | string[] }) => post<Food>('/api/diary/foods', def),
+  removeFood: (id: string) => fetch(`/api/diary/foods/${encodeURIComponent(id)}`, { method: 'DELETE' }).then((r) => json<{ ok: true }>(r)),
+  /** The AI's estimate of one serving of a food that is not in the list. Nothing is saved. */
+  estimateFood: (name: string) => post<FoodEstimate>('/api/diary/foods/estimate', { name }),
   history: (days = 90) => fetch(`/api/diary/history?days=${days}`).then((r) => json<History>(r)),
   addWeight: (date: string, kg: number) => post<{ weight: { date: string; kg: number } }>('/api/diary/weight', { date, kg }),
   /** Testing: empty one day. */

@@ -20,7 +20,7 @@ def test_mifflin_st_jeor_male_weight_loss():
     assert r["mode"] == "lose"
     assert r["target_kcal"] == 1730  # 1726.8 rounded to 10
     assert r["target_protein"] == 90  # 1.2 * 75
-    assert r["weeks_to_goal"] == 23   # 10 kg / 0.45
+    assert r["weeks_to_goal"] == 26   # 10 kg at 431.7 kcal/day = 0.39 kg/week
 
 
 def test_deficit_never_more_than_500():
@@ -119,3 +119,42 @@ def test_tool_suggest_meals_diet():
 def test_run_tool_json_bad_args():
     out = tools.run_tool_json("lookup_food", "not json", ctx())
     assert "error" in out
+
+
+def test_metrics_and_weekly_rates_for_loss():
+    r = targets.compute({**BASE, "goal_type": "lose", "activity": "moderate", "body_fat_pct": 25})
+    assert r["activity_factor"] == 1.55 and r["tdee"] == round(1798.75 * 1.55)
+    assert r["adjustment_kcal"] < 0 and r["weekly_change_kg"] < 0 and r["bf_change_per_week"] < 0
+    assert r["bf_estimated"] is False and r["bf_pct"] == 25
+    assert r["fat_mass_kg"] == 21.2 and r["lean_mass_kg"] == 63.8
+    assert r["ffmi"] == round(63.8 / 1.75**2, 1)
+
+
+def test_bf_is_estimated_when_not_given():
+    r = targets.compute(BASE)
+    assert r["bf_estimated"] is True and 10 < r["bf_pct"] < 35
+
+
+def test_recomp_small_deficit_high_protein():
+    r = targets.compute({**BASE, "goal_type": "recomp"})
+    assert r["mode"] == "recomp" and -250 <= r["adjustment_kcal"] < 0
+    assert r["target_protein"] == 170 and r["goal_weight_kg"] == 85 and r["weeks_to_goal"] is None
+    assert r["bf_change_per_week"] < 0
+
+
+def test_gain_goal_type_is_a_surplus_even_without_weight_target():
+    r = targets.compute({**BASE, "goal_type": "gain", "goal_weight_kg": 85})
+    assert r["mode"] == "gain" and r["adjustment_kcal"] == 300 and r["weeks_to_goal"] is None
+
+
+def test_goal_type_lose_with_no_lower_goal_weight_is_maintain():
+    assert targets.compute({**BASE, "goal_type": "lose", "goal_weight_kg": 90})["mode"] == "maintain"
+
+
+def test_recomp_no_deficit_for_teens():
+    r = targets.compute({**BASE, "goal_type": "recomp", "age": 16})
+    assert r["mode"] == "maintain" and r["adjustment_kcal"] == 0
+
+
+def test_bad_body_fat_rejected():
+    assert targets.compute({**BASE, "body_fat_pct": 90})["missing"] == ["body_fat_pct"]
