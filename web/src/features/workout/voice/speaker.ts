@@ -74,10 +74,31 @@ const SOFT = { rate: 0.9, pitch: 0.95, volume: 0.85 }; // calm, not rushed
 const MIN_SILENCE_MS = 600; // gap after one line before an unforced line may start
 const spokenCount = new Map<string, number>();
 let lastEndAt = 0;
-// A correction being spoken must never be cut off by a rep count: the count is on screen.
-let cueSpeaking = false;
+// Who may cut off whom. A line can only interrupt a line of the same or lower priority:
+//   0 = bare rep count, 1 = other coaching (praise, setup), 2 = correction.
+// So a rep count or "That's it!" never talks over a correction; the count stays on screen.
+// A new correction waits for the one being spoken to finish (one slot, the newest wins).
+type Priority = 0 | 1 | 2;
+let currentPri: Priority = 0;
+let currentUntil = 0; // safety: Chrome sometimes never fires onend
+let pendingCorrection: { parts: (Line | string)[]; opts: SayOpts } | null = null;
 // Chrome drops utterances that get garbage-collected mid-speech; keep a reference.
 let current: SpeechSynthesisUtterance | null = null;
+
+type SayOpts = { interrupt?: boolean; rate?: number; limit?: number; loud?: boolean };
+
+const isBareCount = (p: Line | string) => typeof p === 'string' && /^\s*\d+\s*$/.test(p);
+
+/** Priority of a line: corrections are the loud lines with real words in them. */
+export function priorityOf(parts: (Line | string)[], loud = false): Priority {
+  if (parts.every(isBareCount)) return 0;
+  return loud ? 2 : 1;
+}
+
+/** Priority of what is being spoken right now, or -1 when quiet. */
+function busyPriority(): number {
+  return current && performance.now() < currentUntil ? currentPri : -1;
+}
 
 /** Forget what was said (call when a new set starts). */
 export function resetSpeechMemory(): void {
@@ -90,7 +111,7 @@ export function resetSpeechMemory(): void {
  */
 export function say(
   parts: (Line | string)[],
-  opts: { interrupt?: boolean; rate?: number; limit?: number; loud?: boolean } = {},
+  opts: SayOpts = {},
 ): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   // Repeat cap: a coaching line (not a bare count) is spoken at most `limit` times per set.
@@ -112,9 +133,14 @@ export function say(
   // A Hindi voice reads "12" as "baarah"; in English mode, spell numbers out.
   if (lang === 'en' && canReadDevanagari()) text = text.replace(/\d+/g, (d) => numberWords(Number(d)));
   if (!text.trim()) return;
-  const isCue = parts.some((p) => typeof p !== 'string'); // a coaching line, not a bare count
-  if (!isCue && cueSpeaking && speechSynthesis.speaking) return;
-  if (opts.interrupt) {
+  const pri = priorityOf(parts, opts.loud);
+  const busy = busyPriority();
+  if (busy > pri) return; // never talk over something more important
+  if (busy === 2 && pri === 2) {
+    pendingCorrection = { parts, opts }; // let the current correction finish first
+    return;
+  }
+  if (opts.interrupt || busy >= 0) {
     speechSynthesis.cancel();
     stopAudio();
   } else if (speechSynthesis.pending) return; // never let a queue of stale lines build up
@@ -131,13 +157,17 @@ export function say(
   u.volume = opts.loud ? 1 : SOFT.volume; // corrections go out at full volume
   u.onend = u.onerror = () => {
     if (current !== u) return;
-    cueSpeaking = false;
     current = null;
     lastEndAt = performance.now();
     speakingUntil = lastEndAt + 400;
+    const next = pendingCorrection;
+    pendingCorrection = null;
+    if (next) setTimeout(() => say(next.parts, { ...next.opts, interrupt: true }), 250);
   };
   current = u;
-  cueSpeaking = isCue;
+  currentPri = pri;
+  // ~2.5 words a second at normal speed, plus slack, in case onend never arrives.
+  currentUntil = performance.now() + (text.split(/\s+/).length / 2.5 / u.rate) * 1000 + 1500;
   speechSynthesis.speak(u);
 }
 
@@ -226,6 +256,8 @@ export function isCoachSpeaking(): boolean {
 
 export function stopSpeaking(): void {
   speechGen++;
+  pendingCorrection = null;
+  current = null;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) speechSynthesis.cancel();
   stopAudio();
 }
