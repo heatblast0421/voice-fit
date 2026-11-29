@@ -76,6 +76,8 @@ def run(q, lang="en"):
             return {**(early.result() if early else ask_coach()), "note": "water question -> coach"}
         if it == "chat" and p.get("remember") and early:
             return {**early.result(), "note": f"note saved: {p['remember']}"}
+        if it == "query_diary" and __import__("re").search(r"\b(week|weeks|weekly|month|months|yesterday|hafte|hafta|mahine|pichle|pichhle|trend|progress)\b", q, 2):
+            return {**(early.result() if early else ask_coach()), "note": "past days -> coach"}
         if it in ("undo", "query_remaining", "query_diary", "end_chat"):
             return {"route": f"DIARY/{it}", "answer": f"(answered from the diary: {it}{' ' + p.get('meal','') if p.get('meal') else ''})"}
         if it == "chat" and p.get("remember"):

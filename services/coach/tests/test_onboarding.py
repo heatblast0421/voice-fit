@@ -41,7 +41,7 @@ def test_parse_height_rejects(text):
 
 @pytest.mark.parametrize("text,expected", [
     ("85", 85), ("85 kilo", 85), ("mera weight 72.5 kg hai", 72.5), ("वजन ८० किलो", 80), ("assi kilo", 80),
-    ("176 pounds", 79.8),
+    ("176 pounds", 79.8), ("185 around 82 kilos", 82), ("I was 90, now 82 kg", 82),
 ])
 def test_parse_weight(text, expected):
     assert numparse.parse_weight(text) == expected

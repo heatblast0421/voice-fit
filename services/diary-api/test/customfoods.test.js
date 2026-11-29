@@ -88,4 +88,24 @@ test('a different variant of a table food is not logged as that food', () => {
   const curry = { intent: 'log_food', meal: 'dinner', items: [{ raw: 'Chicken Curry', foodId: 'chicken-curry', confident: true }] };
   assert.equal(fixVariants(curry, 'chicken curry khaya').items[0].foodId, 'chicken-curry');
   assert.equal(fixVariants(momo, '6 momos khaye').items[0].foodId, 'momos');
+  // an Italian or Mexican salad is not the plain cucumber-tomato salad (50 kcal)
+  const salad = { intent: 'log_food', meal: 'dinner', items: [{ raw: 'Salad', foodId: 'salad', confident: true }] };
+  assert.equal(fixVariants(salad, 'add 1 bowl italian salad to dinner').items[0].raw, 'italian salad');
+  assert.equal(fixVariants(salad, 'ek plate salad khaya').items[0].foodId, 'salad');
+});
+
+import { matchKnown } from '../src/llm.js';
+import { addCustomFood, removeCustomFood } from '../src/foods.js';
+test('an unmatched item named exactly like a saved food is matched to it', () => {
+  const food = addCustomFood({ name: 'Mexican Salad', unit: 'katori', grams: 180, kcal: 180, protein: 5, carbs: 18, fat: 10, aliases: ['mexican salad'] });
+  try {
+    const parsed = { intent: 'log_food', meal: 'lunch', items: [{ raw: 'mexican salad', foodId: null, confident: false, alternatives: [], hadAmount: true }] };
+    const r = matchKnown(parsed, 'lunch mein mexican salad khaya', 13);
+    assert.equal(r.items[0].foodId, food.id);
+    // a different dish is not forced onto the plain salad
+    const other = { ...parsed, items: [{ raw: 'italian salad', foodId: null, confident: false, alternatives: [], hadAmount: true }] };
+    assert.equal(matchKnown(other, 'italian salad khaya', 13).items[0].foodId, null);
+  } finally {
+    removeCustomFood(food.id);
+  }
 });
