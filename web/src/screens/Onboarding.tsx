@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useConversation } from '../engine/conversation';
 import { fillDemoProfile } from '../shared/demo';
 import { suggestGoalWeight } from '../shared/healthyWeight';
+import { ACTIVITIES, GOALS } from '../shared/profile';
 import { Icon, micLabel, Orb } from '../ui/kit';
 
-const STEPS = ['age', 'height_cm', 'weight_kg', 'goal_weight_kg', 'confirm'];
-const STEP_LABEL: Record<string, string> = { age: 'Age', height_cm: 'Height', weight_kg: 'Weight', goal_weight_kg: 'Goal weight', confirm: 'Confirm', fix: 'Fix' };
+const STEPS = ['age', 'height_cm', 'weight_kg', 'goal_type', 'goal_weight_kg', 'activity', 'confirm'];
+const STEP_LABEL: Record<string, string> = { age: 'Age', height_cm: 'Height', weight_kg: 'Weight', goal_type: 'Goal', goal_weight_kg: 'Goal weight', activity: 'Activity', confirm: 'Confirm', fix: 'Fix' };
 const EXAMPLE: Record<string, string> = {
-  age: '“28 years”', height_cm: '“5 foot 6” or “168 cm”', weight_kg: '“72 kilos”', goal_weight_kg: '“65 kilos”, or “calculate it for me”', confirm: '“yes” or “the weight is wrong”', fix: '“the weight is wrong”',
+  age: '“28 years”', height_cm: '“5 foot 6” or “168 cm”', weight_kg: '“72 kilos”', goal_type: '“weight loss”, “muscle gain”, “recomposition” or “maintain”', goal_weight_kg: '“65 kilos”, or “calculate it for me”', activity: '“lightly active” or “very active”', confirm: '“yes” or “the weight is wrong”', fix: '“the weight is wrong”',
 };
 
 // Voice onboarding: 4 questions, the mic opens by itself after each one. Typing works too.
@@ -35,7 +36,7 @@ export default function Onboarding() {
   const skip = () => { c.cancelOnboarding(); void fillDemoProfile(c.applyTargets); };
   const a = c.onboard.answers;
   const suggestion = step === 'goal_weight_kg' && a.height_cm && a.weight_kg
-    ? suggestGoalWeight({ age: a.age ?? 30, height_cm: a.height_cm, weight_kg: a.weight_kg })
+    ? suggestGoalWeight({ age: Number(a.age ?? 30), height_cm: Number(a.height_cm), weight_kg: Number(a.weight_kg) })
     : null;
 
   // First screen: pick the language you will speak in, on screen. Nothing is said until you choose.
@@ -68,7 +69,7 @@ export default function Onboarding() {
     <div className="onb-wrap">
       <div className="onb" role="dialog" aria-modal="true" aria-labelledby="onb-q" tabIndex={-1} ref={dialog}>
         <header className="onb-head">
-          <ol className="steps" aria-label={`Question ${Math.min(idx + 1, 4)} of 4`}>
+          <ol className="steps" aria-label={`Question ${Math.min(idx + 1, 6)} of 6`}>
             {STEPS.map((s, i) => <li key={s} className={i < idx ? 'done' : i === idx ? 'now' : ''}><span>{STEP_LABEL[s]}</span></li>)}
           </ol>
           <button className="btn btn-ghost sm" onClick={skip}>Skip</button>
@@ -79,6 +80,17 @@ export default function Onboarding() {
           <h2 id="onb-q" className="onb-q" aria-live="polite">{question ?? 'One moment…'}</h2>
           <p className="onb-example">Try saying: {EXAMPLE[step] ?? '“yes”'}</p>
           {lastAnswer && <p className="onb-heard">You said: “{lastAnswer}”</p>}
+          {(step === 'goal_type' || step === 'activity') && (
+            <ul className="choices">
+              {(step === 'goal_type' ? GOALS : ACTIVITIES).map((o, i) => (
+                <li key={o.id}>
+                  <button className="choice" onClick={() => c.send(String(i + 1))}>
+                    <b>{o.label}</b><span>{o.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           {suggestion && (
             <div className="goal-calc">
               <button className="btn btn-soft" onClick={c.calcGoal}>Calculate for me · {suggestion.kg} kg</button>

@@ -174,7 +174,45 @@ def is_no(text: str) -> bool:
     return bool(NO.search(normalize(text)))
 
 
+def _choice(text: str, patterns: list[tuple[str, str]], numbered: list[str]) -> str | None:
+    """First matching pattern wins; a bare number (1, 2, ...) picks from the numbered list."""
+    t = normalize(text)
+    for value, pattern in patterns:
+        if re.search(pattern, t):
+            return value
+    m = re.fullmatch(r"\D*?([1-9])\D*", words_to_digits(t).translate(DEVANAGARI_DIGITS))
+    if m and int(m.group(1)) <= len(numbered):
+        return numbered[int(m.group(1)) - 1]
+    return None
+
+
+GOAL_TYPES = [
+    ("recomp", r"recomp|re-comp|body comp|tone|toned|fat loss and muscle|lose fat and (build|gain)|muscle and fat|दोनों|ricomp"),
+    ("lose", r"\blose\b|losing|weight loss|fat loss|slim|patla|patli|kam karna|kam karu|vajan kam|wajan kam|cut\b|वजन कम|पतला"),
+    ("gain", r"muscle|bulk|\bgain\b|build|strong|bodybuilding|badhana|barhana|weight badh|मसल|वजन बढ़"),
+    ("maintain", r"maintain|same|stay|current|healthy|fit rehna|as is|बनाए"),
+]
+ACTIVITY_LEVELS = [
+    ("active", r"very active|extra active|heavy|athlete|bahut active|intense|hard|daily workout|6.?7|बहुत"),
+    ("light", r"light|lightly|thoda|walk|1.?3|हल्का"),
+    ("sedentary", r"sedentary|desk|sit|baith|little|kam|nothing|no exercise|inactive|बैठ"),
+    ("moderate", r"moderate|moderately|active|regular|gym|3.?5|medium|theek|ठीक"),
+]
+
+
+def parse_goal_type(text: str) -> str | None:
+    """lose / gain / recomp / maintain from a spoken or typed answer (or the option number 1-4)."""
+    return _choice(text, GOAL_TYPES, ["lose", "gain", "recomp", "maintain"])
+
+
+def parse_activity(text: str) -> str | None:
+    """sedentary / light / moderate / active from a spoken or typed answer (or the option number 1-4)."""
+    return _choice(text, ACTIVITY_LEVELS, ["sedentary", "light", "moderate", "active"])
+
+
 FIELD_WORDS = {
+    "goal_type": r"\bgoal\b(?! weight)|\bmode\b|\bpurpose\b",
+    "activity": r"activity|exercise level|lifestyle",
     "goal_weight_kg": r"target|goal|lakshya|लक्ष्य|टारगेट|गोल|chahiye wala|expected",
     "age": r"\bage\b|umar|umra|umr|उम्र|उमर|saal|साल|years",
     "height_cm": r"height|lambai|lambaai|लंबाई|हाइट|hight|kad|कद|foot|feet|cm",

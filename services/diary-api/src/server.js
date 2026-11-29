@@ -1,6 +1,6 @@
 import express from 'express';
-import { FOODS, FOOD_BY_ID } from './foods.js';
-import { llmConfigured, llmParse } from './llm.js';
+import { FOODS, FOOD_BY_ID, addCustomFood, removeCustomFood, customFoodDefs, loadCustomFoods } from './foods.js';
+import { llmConfigured, llmEstimateFood, llmParse } from './llm.js';
 import { parseUtterance } from './parser.js';
 import { seedDemo } from './seed.js';
 import { Store } from './store.js';
@@ -13,6 +13,8 @@ const store = new Store(process.env.DATA_FILE ?? './data/db.json') // empty stri
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const today = () => new Date().toISOString().slice(0, 10);
 const dateOf = (v) => (DATE_RE.test(v) ? v : today());
+
+loadCustomFoods(store.data.customFoods);
 
 export const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -60,12 +62,38 @@ app.post('/api/chats/:id/messages', h((req) => {
   return { ok: true, count: chat.messages.length };
 }));
 
+// The food table. No query: every food (the app's list screen shows them all, ~50 built in plus your own).
 app.get('/api/foods', h((req) => {
   const q = String(req.query.q || '').toLowerCase().trim();
   const hits = q
     ? FOODS.filter((f) => f.name.toLowerCase().includes(q) || f.aliases.some((a) => a.includes(q)))
     : FOODS;
-  return hits.slice(0, 25);
+  return req.query.all ? hits : hits.slice(0, 25);
+}));
+
+const keepCustom = () => { store.data.customFoods = customFoodDefs(); store.save(); };
+
+// Add (or update) a custom food: values are per ONE serving, e.g. 1 piece of 90 g = 120 kcal.
+app.post('/api/foods', h((req) => {
+  const food = addCustomFood(req.body ?? {});
+  keepCustom();
+  return food;
+}));
+
+app.delete('/api/foods/:id', h((req) => {
+  if (!removeCustomFood(req.params.id)) throw Object.assign(new Error('only custom foods can be removed'), { status: 404 });
+  keepCustom();
+  return { ok: true };
+}));
+
+// The AI's estimate for a food that is not in the table. Nothing is saved: the user confirms first.
+app.post('/api/foods/estimate', h(async (req) => {
+  if (!llmConfigured()) throw Object.assign(new Error('no AI key set: add the food by hand'), { status: 503 });
+  const name = String(req.body?.name ?? '').trim();
+  if (name.length < 2) throw new Error('say which food');
+  const est = await llmEstimateFood(name).catch(() => null);
+  if (!est) throw Object.assign(new Error('could not estimate that food: add it by hand'), { status: 502 });
+  return est;
 }));
 
 app.get('/api/diary', h((req) => store.diary(dateOf(req.query.date))));

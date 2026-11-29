@@ -52,6 +52,25 @@ const ROWS = [
   ['ghee', 'Ghee', ['ghee'], [900, 0, 100, 0, 0, 0], { tsp: 5, tbsp: 14 }],
   ['sugar', 'Sugar', ['sugar', 'cheeni'], [387, 100, 0, 0, 1, 100], { tsp: 4 }],
   ['ketchup', 'Ketchup', ['ketchup', 'sauce'], [100, 25, 0.1, 1.2, 1100, 22], { tbsp: 17 }],
+  // Moved here from the coach's own table, so this file is the one list of foods for the whole app.
+  ['puri', 'Puri', ['puri', 'poori'], [333.3, 40.0, 16.7, 6.7, 250, 1], { piece: 30 }],
+  ['coffee', 'Coffee (milk, sugar)', ['coffee'], [60.0, 8.0, 2.0, 2.0, 25, 6], { cup: 150 }],
+  ['masala-dosa', 'Masala Dosa', ['masala dosa'], [233.3, 33.3, 9.3, 4.7, 350, 1], { piece: 150 }],
+  ['veg-biryani', 'Veg Biryani / Pulao', ['veg biryani / pulao', 'veg biryani', 'pulao', 'pulav'], [133.3, 20.0, 4.7, 2.7, 350, 1], { plate: 300 }],
+  ['pav-bhaji', 'Pav Bhaji', ['pav bhaji'], [150.0, 20.0, 6.0, 3.3, 400, 3], { plate: 300 }],
+  ['jalebi', 'Jalebi', ['jalebi'], [375.0, 75.0, 10.0, 2.5, 50, 50], { piece: 40 }],
+  ['ladoo', 'Ladoo', ['ladoo', 'laddu', 'laddoo'], [450.0, 55.0, 22.5, 7.5, 30, 35], { piece: 40 }],
+  ['maggi', 'Instant Noodles (Maggi)', ['instant noodles', 'maggi', 'noodles'], [500.0, 68.6, 20.0, 11.4, 900, 2], { piece: 70 }],
+  ['sprouts', 'Sprouts', ['sprouts', 'moong sprouts'], [100.0, 16.0, 1.0, 7.0, 20, 2], { katori: 100 }],
+  ['soya-chunks', 'Soya Chunks Sabzi', ['soya chunks sabzi', 'soya', 'soya chunks', 'soyabean'], [120.0, 9.3, 4.7, 10.0, 300, 2], { katori: 150 }],
+  ['moong-dal-chilla', 'Moong Dal Chilla', ['moong chilla', 'moong dal chilla', 'chilla', 'cheela'], [150.0, 18.8, 3.8, 8.8, 250, 1], { piece: 80 }],
+  ['besan-chilla', 'Besan Chilla', ['besan chilla'], [214.3, 22.9, 8.6, 10.0, 280, 1], { piece: 70 }],
+  ['peanuts', 'Peanuts', ['peanuts', 'moongfali', 'mungfali'], [566.7, 16.7, 46.7, 23.3, 5, 4], { handful: 30 }],
+  ['roasted-chana', 'Roasted Chana', ['roasted chana', 'bhuna chana'], [400.0, 60.0, 6.7, 23.3, 20, 5], { handful: 30 }],
+  ['salad', 'Salad', ['salad'], [33.3, 6.7, 0.2, 1.3, 15, 3], { plate: 150 }],
+  ['cold-drink', 'Cold Drink', ['cold drink', 'coke', 'pepsi', 'soft drink'], [40.0, 10.4, 0.0, 0.0, 10, 10.6], { glass: 250 }],
+  ['pizza', 'Pizza', ['pizza'], [280.0, 33.0, 11.0, 12.0, 600, 4], { piece: 100 }],
+  ['burger', 'Burger', ['burger'], [233.3, 26.7, 10.0, 8.0, 500, 5], { piece: 150 }],
 ];
 
 const UNIT_G = { g: 1, ml: 1, l: 1000 };
@@ -108,7 +127,52 @@ const HI = {
   ghee: ['घी'],
   sugar: ['चीनी', 'शुगर'],
   ketchup: ['केचप', 'सॉस', 'टोमैटो केचप'],
+  'puri': ['पूरी', 'पुरी'],
+  'coffee': ['कॉफी', 'कॉफ़ी'],
+  'masala-dosa': ['मसाला डोसा'],
+  'veg-biryani': ['पुलाव'],
+  'pav-bhaji': ['पाव भाजी'],
+  'jalebi': ['जलेबी'],
+  'ladoo': ['लड्डू'],
+  'maggi': ['मैगी'],
+  'sprouts': ['अंकुरित'],
+  'soya-chunks': ['सोया'],
+  'moong-dal-chilla': ['चीला', 'चिल्ला'],
+  'besan-chilla': ['बेसन चीला'],
+  'peanuts': ['मूंगफली'],
+  'roasted-chana': ['भुना चना'],
+  'salad': ['सलाद'],
+  'cold-drink': ['कोल्ड ड्रिंक'],
+  'pizza': ['पिज़्ज़ा', 'पिज्जा'],
+  'burger': ['बर्गर'],
 };
+
+// Spellings the coach used to know for the same foods (merged in when the coach's list was folded into this one).
+const EXTRA_ALIASES = {
+  'roti': ['rotee', 'rotiyan', 'chapathi', 'रोटियाँ', 'फुलका'],
+  'paratha': ['parotha'],
+  'rice': ['chaawal'],
+  'dal': ['dhal'],
+  'chole': ['चना'],
+  'bhindi': ['lady finger', 'ladyfinger'],
+  'aloo-sabzi': ['आलू'],
+  'chaas': ['chhaas'],
+  'poha': ['pohe'],
+  'idli': ['idly'],
+  'dosa': ['dosai'],
+  'khichdi': ['खिचडी'],
+  'egg': ['eggs'],
+  'omelette': ['omlet'],
+  'chicken-curry': ['चिकन'],
+  'chicken-breast': ['tandoori chicken'],
+  'fish-curry': ['machhli'],
+  'whey': ['व्हे'],
+  'samosa': ['samose', 'samosas'],
+  'pakora': ['pakode', 'पकौड़ा', 'पकौड़े'],
+  'vada-pav': ['wada pav', 'वडा पाव'],
+};
+
+const SWEET = new Set(['gulab-jamun', 'jalebi', 'ladoo', 'cold-drink']);
 
 // The name the coach says in a Hindi reply: the first Hindi alias unless a better spoken one is listed.
 const HI_NAME = {
@@ -130,10 +194,12 @@ export const FOODS = ROWS.map(([id, name, aliases, n, servings]) => ({
   name,
   nameHi: HI_NAME[id] ?? HI[id]?.[0] ?? name,
   contains: containsOf(id),
-  aliases: [...aliases, ...(HI[id] ?? [])],
+  aliases: [...new Set([...aliases, ...(HI[id] ?? []), ...(EXTRA_ALIASES[id] ?? [])])],
+  sweet: SWEET.has(id),
   servings,
   per100: { kcal: n[0], carbs: n[1], fat: n[2], protein: n[3], sodium: n[4], sugar: n[5] },
   verified: false,
+  custom: false,
 }));
 
 export const FOOD_BY_ID = Object.fromEntries(FOODS.map((f) => [f.id, f]));
@@ -154,4 +220,83 @@ export function nutrientsFor(food, grams) {
   for (const [key, v] of Object.entries(food.per100)) out[key] = Math.round(v * k * 10) / 10;
   out.kcal = Math.round(out.kcal);
   return out;
+}
+
+// ---- Custom foods: added by the user (by hand, or after the AI estimated the macros). Kept in the store file
+// and loaded into this same table at startup, so the parser, the AI prompt and the diary all see them.
+export const CUSTOM_UNITS = ['piece', 'katori', 'glass', 'cup', 'plate', 'tbsp', 'tsp', 'scoop', 'handful', 'bottle'];
+export const MAX_CUSTOM = 300;
+
+/** Bumps on every custom-food change, so caches built from the table (aliases, the AI prompt) know to rebuild. */
+export let foodsVersion = 0;
+
+const num = (v, lo, hi, what) => {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${what} must be between ${lo} and ${hi}`);
+  return n;
+};
+
+/** Validate a custom food and turn "values per serving" into the table's per-100 g shape. Throws on bad input. */
+export function buildCustomFood(def) {
+  const name = String(def?.name ?? '').trim().slice(0, 60);
+  if (name.length < 2) throw new Error('give the food a name');
+  const unit = CUSTOM_UNITS.includes(def.unit) ? def.unit : 'piece';
+  const grams = num(def.grams, 1, 2000, 'serving size in grams');
+  const k = 100 / grams;
+  const kcal = num(def.kcal, 0, 3000, 'calories');
+  const protein = num(def.protein ?? 0, 0, 300, 'protein');
+  const carbs = num(def.carbs ?? 0, 0, 500, 'carbs');
+  const fat = num(def.fat ?? 0, 0, 300, 'fat');
+  // Atwater check: 4/4/9 kcal per gram of protein/carbs/fat. A wild mismatch is almost certainly a typo.
+  const implied = protein * 4 + carbs * 4 + fat * 9;
+  if (kcal > 20 && Math.abs(implied - kcal) > Math.max(60, kcal * 0.5)) {
+    throw new Error(`calories (${kcal}) do not match the macros (about ${Math.round(implied)} kcal); check the numbers`);
+  }
+  const id = `custom-${name.toLowerCase().replace(/[^a-z0-9\u0900-\u097f]+/g, '-').replace(/^-|-$/g, '') || 'food'}`;
+  const aliases = [...new Set([name.toLowerCase(), ...(Array.isArray(def.aliases) ? def.aliases : String(def.aliases ?? '').split(','))
+    .map((a) => String(a).toLowerCase().trim()).filter((a) => a.length >= 2 && a.length <= 40)])].slice(0, 10);
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return {
+    id, name, nameHi: String(def.nameHi || name), contains: [], aliases, servings: { [unit]: grams },
+    per100: { kcal: r1(kcal * k), carbs: r1(carbs * k), fat: r1(fat * k), protein: r1(protein * k), sodium: 0, sugar: 0 },
+    verified: false, custom: true,
+  };
+}
+
+export function addCustomFood(def) {
+  const food = buildCustomFood(def);
+  if (FOOD_BY_ID[food.id] && !FOOD_BY_ID[food.id].custom) throw new Error(`"${food.name}" is already in the built-in list`);
+  const old = FOODS.findIndex((f) => f.id === food.id);
+  if (old >= 0) FOODS[old] = food; // same name again: update it
+  else {
+    if (FOODS.filter((f) => f.custom).length >= MAX_CUSTOM) throw new Error('too many custom foods');
+    FOODS.push(food);
+  }
+  FOOD_BY_ID[food.id] = food;
+  foodsVersion++;
+  return food;
+}
+
+export function removeCustomFood(id) {
+  const i = FOODS.findIndex((f) => f.id === id && f.custom);
+  if (i < 0) return false;
+  FOODS.splice(i, 1);
+  delete FOOD_BY_ID[id];
+  foodsVersion++;
+  return true;
+}
+
+/** The custom foods, in the shape the store keeps (they are rebuilt through addCustomFood at startup). */
+export const customFoodDefs = () => FOODS.filter((f) => f.custom).map((f) => ({ ...f }));
+
+/** Startup: put the saved custom foods back into the table. */
+export function loadCustomFoods(list) {
+  for (const f of Array.isArray(list) ? list : []) {
+    if (f?.id && f.per100 && f.servings && !FOOD_BY_ID[f.id]) {
+      const food = { ...f, custom: true };
+      FOODS.push(food);
+      FOOD_BY_ID[food.id] = food;
+    }
+  }
+  foodsVersion++;
 }

@@ -10,7 +10,7 @@ const DEFAULT_GOALS = { kcal: 2000, carbs: 250, fat: 65, protein: 120, sodium: 2
 export class Store {
   constructor(file) {
     this.file = file;
-    this.data = { nextId: 1, foods: [], water: [], exercise: [], weights: [], notes: [], chats: [], goals: { ...DEFAULT_GOALS }, seeded: false };
+    this.data = { nextId: 1, foods: [], water: [], exercise: [], weights: [], notes: [], customFoods: [], chats: [], goals: { ...DEFAULT_GOALS }, seeded: false };
     try {
       this.data = { ...this.data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
     } catch {

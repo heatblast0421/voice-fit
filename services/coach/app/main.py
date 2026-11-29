@@ -12,8 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import config  # noqa: F401  (loads .env)
-from . import coach, llm, onboarding, stt, targets, tts
-from .nutrition import FOODS, MEAL_IDEAS
+from . import coach, foodsource, llm, onboarding, stt, targets, tts
+from .nutrition import MEAL_IDEAS
 
 logging.basicConfig(level=logging.INFO)
 
@@ -109,7 +109,7 @@ def onboard(req: OnboardRequest) -> dict:
 
 @app.get("/api/foods")
 def foods() -> dict:
-    return {"foods": FOODS, "meal_ideas": MEAL_IDEAS}
+    return {"foods": foodsource.foods(), "meal_ideas": MEAL_IDEAS}
 
 
 @app.post("/api/chat")

@@ -72,17 +72,48 @@ def run(answers, lang="hi"):
 
 
 def test_happy_path():
-    s = run(["30 saal", "5 foot 9 inch", "85 kilo", "75 kilo", "haan"])
-    assert s[0]["step"] == "age" and "4 sawaal" in s[0]["text"]
+    s = run(["30 saal", "5 foot 9 inch", "85 kilo", "weight loss", "75 kilo", "active", "haan"])
+    assert s[0]["step"] == "age" and "chhote sawaal" in s[0]["text"]
     assert s[1]["step"] == "height_cm" and "30 saal" in s[1]["text"]
     assert s[2]["step"] == "weight_kg" and "175" in s[2]["text"]
-    assert s[3]["step"] == "goal_weight_kg"
-    assert s[4]["step"] == "confirm" and "Sahi hai" in s[4]["text"]
-    done = s[5]
+    assert s[3]["step"] == "goal_type" and "Sedentary" not in s[3]["text"] and "recomposition" in s[3]["text"]
+    assert s[4]["step"] == "goal_weight_kg"
+    assert s[5]["step"] == "activity" and "Sedentary" in s[5]["text"] and "Very active" in s[5]["text"]
+    assert s[6]["step"] == "confirm" and "Sahi hai" in s[6]["text"]
+    done = s[7]
     assert done["done"] and done["step"] == "done"
-    assert done["profile"] == {"age": 30, "height_cm": 175, "weight_kg": 85, "goal_weight_kg": 75}
+    assert done["profile"] == {"age": 30, "height_cm": 175, "weight_kg": 85, "goal_type": "lose",
+                               "goal_weight_kg": 75, "activity": "moderate"}
     assert str(done["targets"]["target_kcal"]) in done["text"]
-    assert "protein" in done["text"]
+    assert "protein" in done["text"] and "deficit" in done["text"]
+
+
+def test_spoken_question_is_shorter_than_screen_question():
+    s = run(["30", "175", "85"])
+    assert len(s[3]["speak"]) < len(s[3]["text"]) / 2 and "1:" not in s[3]["speak"]
+
+
+def test_recomp_and_maintain_skip_goal_weight():
+    for goal in ("recomp", "maintain", "3", "4"):
+        s = run(["30", "175", "85", goal])
+        assert s[4]["step"] == "activity"
+        assert s[4]["profile"]["goal_weight_kg"] == 85
+
+
+def test_numbered_answers():
+    assert numparse.parse_goal_type("2") == "gain" and numparse.parse_goal_type("body recomposition") == "recomp"
+    assert numparse.parse_goal_type("muscle banana hai") == "gain" and numparse.parse_goal_type("weight loss") == "lose"
+    assert numparse.parse_activity("very active") == "active" and numparse.parse_activity("lightly active") == "light"
+    assert numparse.parse_activity("desk job") == "sedentary" and numparse.parse_activity("3") == "moderate"
+    assert numparse.parse_goal_type("pata nahi") is None and numparse.parse_activity("") is None
+
+
+def test_changing_goal_to_lose_asks_target_weight_again():
+    s = run(["30", "175", "85", "recomp", "light"])
+    r = onboarding.step("confirm", "goal galat hai", s[-1]["profile"])
+    assert r["step"] == "goal_type"
+    r = onboarding.step("goal_type", "lose weight", r["profile"])
+    assert r["step"] == "goal_weight_kg"
 
 
 def test_unclear_answer_repeats_question():
@@ -91,7 +122,7 @@ def test_unclear_answer_repeats_question():
 
 
 def test_confirm_no_then_fix_field():
-    s = run(["30", "175", "85", "75", "nahi"])
+    s = run(["30", "175", "85", "lose", "75", "moderate", "nahi"])
     assert s[-1]["step"] == "fix"
     r = onboarding.step("fix", "weight galat hai", s[-1]["profile"])
     assert r["step"] == "weight_kg" and "weight_kg" not in r["profile"]
@@ -100,24 +131,24 @@ def test_confirm_no_then_fix_field():
 
 
 def test_confirm_direct_correction():
-    s = run(["30", "175", "85", "75"])
+    s = run(["30", "175", "85", "lose", "75", "moderate"])
     r = onboarding.step("confirm", "nahi, target 70 kilo hai", s[-1]["profile"])
     assert r["step"] == "confirm" and r["profile"]["goal_weight_kg"] == 70
 
 
 def test_confirm_yes_with_field_word_still_confirms():
-    s = run(["30", "175", "85", "75"])
+    s = run(["30", "175", "85", "lose", "75", "moderate"])
     r = onboarding.step("confirm", "haan 30 saal sahi hai", s[-1]["profile"])
     assert r["done"]
 
 
 def test_unhealthy_target_is_explained():
-    s = run(["25", "170", "60", "40", "haan"])
+    s = run(["25", "170", "60", "lose", "40", "light", "haan"])
     assert s[-1]["done"] and "healthy" in s[-1]["text"]
 
 
 def test_english_flow():
-    s = run(["I am 28", "180 cm", "90 kg", "80", "yes"], lang="en")
+    s = run(["I am 28", "180 cm", "90 kg", "lose weight", "80", "very active", "yes"], lang="en")
     assert s[1]["text"].startswith("Got it") and s[-1]["done"] and "daily target" in s[-1]["text"]
 
 
