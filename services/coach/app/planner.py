@@ -48,9 +48,15 @@ AVOIDS = {"knee", "back", "wrist", "shoulder", "pregnancy"}
 
 
 def _scale(reps: int, level: str, ex: str) -> int:
+    """Scale by level and round to numbers a trainer would say: plank in 5 s steps, reps even (5s from 15 up)."""
     if ex in ("brisk_walk", "yoga", "cycling"):
         return reps  # minutes
-    return max(5, round(reps * LEVEL.get(level, 0.7)))
+    x = reps * LEVEL.get(level, 0.7)
+    if ex == "plank":
+        return max(15, int(round(x / 5) * 5))
+    if x >= 15:
+        return int(round(x / 5) * 5)
+    return max(6, int(round(x / 2) * 2))
 
 
 def workout_plan(days: int = 3, minutes: int = 20, level: str = "beginner", focus: str = "full",

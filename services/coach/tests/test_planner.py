@@ -83,3 +83,13 @@ def test_diet_from_notes():
 def test_new_tools_are_declared():
     names = {t["function"]["name"] for t in tools.TOOL_SPECS}
     assert {"workout_plan", "meal_plan", "safe_goal", "history"} <= names
+
+
+def test_reps_are_round_numbers():
+    for level in ("beginner", "intermediate", "advanced"):
+        for d in planner.workout_plan(3, level=level)["days"]:
+            for m in d["moves"]:
+                if m["unit"] == "sec hold":
+                    assert m["amount"] % 5 == 0
+                elif m["unit"] == "reps":
+                    assert m["amount"] % 2 == 0 or m["amount"] % 5 == 0
