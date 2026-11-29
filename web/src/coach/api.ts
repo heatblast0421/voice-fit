@@ -28,6 +28,8 @@ export interface OnboardReply {
   done: boolean;
   targets?: Targets;
   guardrail?: string;
+  /** Fixed lines the voice will say during setup, to load ahead of time. */
+  prefetch?: string[];
 }
 
 async function post<T>(path: string, body: unknown, timeoutMs = 25000): Promise<T> {

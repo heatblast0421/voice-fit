@@ -39,7 +39,11 @@ function coachMeals(d: Diary | null): CoachMeal[] {
   });
 }
 
-interface Onboard { active: boolean; step: string | null; answers: Record<string, number | string>; /** log length when setup began, so old chat is not shown as an answer */ from?: number }
+interface Onboard {
+  active: boolean; step: string | null; answers: Record<string, number | string>;
+  /** log length when setup began, so old chat is not shown as an answer */ from?: number;
+  /** step "done": the plan to reveal, and the plain summary line */ targets?: Targets; result?: string;
+}
 
 interface ConversationValue {
   date: string;
@@ -67,6 +71,8 @@ interface ConversationValue {
   onboard: Onboard;
   startOnboarding: () => void;
   cancelOnboarding: () => void;
+  /** Close the plan reveal at the end of setup. */
+  finishSetup: () => void;
   /** Open setup at the language choice (shown on every page load while testing). */
   openSetup: () => void;
   /** Language picked on the setup screen: save it, then start the 4 questions. */
@@ -179,9 +185,11 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     setThinking(true);
     try {
       const r = await coachApi.onboard(step, answer, o.answers, lang);
+      if (r.prefetch?.length) voice.prefetch(r.prefetch); // the next questions play without a wait
       if (r.done) {
         const answers = r.profile;
-        setOnboard({ active: false, step: null, answers: {} });
+        // Stay open on the plan reveal; the user leaves it with one of its buttons.
+        setOnboard({ active: true, step: 'done', answers, from: o.from, targets: r.targets, result: r.text });
         setProfile({ age: Number(answers.age), height_cm: Number(answers.height_cm), weight_kg: Number(answers.weight_kg), goal_weight_kg: Number(answers.goal_weight_kg), goal_type: answers.goal_type as GoalType, activity: answers.activity as Activity });
         if (r.targets) await applyTargets(r.targets, Number(answers.weight_kg));
         setHandsFree(false);
@@ -225,6 +233,10 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     if (o.step !== 'goal_weight_kg' || !o.answers.height_cm || !o.answers.weight_kg) return;
     const kg = suggestGoalWeight({ age: Number(o.answers.age ?? 30), height_cm: Number(o.answers.height_cm), weight_kg: Number(o.answers.weight_kg) }).kg;
     void handleUtteranceRef.current(`${kg} kg`);
+  };
+
+  const finishSetup = () => {
+    setOnboard({ active: false, step: null, answers: {} });
   };
 
   const cancelOnboarding = () => {
@@ -292,6 +304,8 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     if (!replay) addLog('you', text);
     const lang = replyLang(text);
     try {
+      // Talking on the plan reveal closes it; the sentence is then handled like any other.
+      if (onboardRef.current.active && onboardRef.current.step === 'done') setOnboard({ active: false, step: null, answers: {} });
       if (onboardRef.current.active) return await onboardTurn(onboardRef.current.step, text);
       setThinking(true);
 
@@ -415,7 +429,9 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
 
   function resumeListening() {
     // Short pause so the mic does not catch the tail of our own voice.
-    if (handsFreeRef.current) setTimeout(() => handsFreeRef.current && !voice.isSpeaking() && voice.startListening('conversation'), 700);
+    // Setup answers are short and expected, so the mic reopens sooner there.
+    const wait = onboardRef.current.active ? 300 : 700;
+    if (handsFreeRef.current) setTimeout(() => handsFreeRef.current && !voice.isSpeaking() && voice.startListening('conversation'), wait);
   }
 
   const latest = useRef(handleUtterance);
@@ -486,7 +502,7 @@ export function ConversationProvider({ children, fresh = false }: { children: Re
     confirmPending: () => commitPending().catch((e) => setError(offlineMessage(e))),
     cancelPending: () => setPending(null),
     vstate, handsFree, thinking, notice, error, caps, toggleMic, stopAll, send, clearChat, chatId, notes, removeNote,
-    onboard, startOnboarding, cancelOnboarding, openSetup, chooseLang, calcGoal, applyTargets,
+    onboard, startOnboarding, cancelOnboarding, finishSetup, openSetup, chooseLang, calcGoal, applyTargets,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [date, diary, log, pending, vstate, handsFree, thinking, notice, error, caps, chatId, notes, onboard]);
 

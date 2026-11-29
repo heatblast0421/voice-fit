@@ -135,6 +135,37 @@ Hindi number words count, e.g. pachasi = 85, unattar = 79, saade = and a half, d
 Return JSON only: {{"value": <number or null>}}. Use null if the answer has no clear value."""
 
 
+PROFILE_PROMPT = """Read ONE spoken onboarding sentence (Hindi, Hinglish or English, maybe with speech-to-text
+errors) and pull out every profile value the user gave. Return JSON only:
+{"age": <years or null>, "height_cm": <centimetres or null>, "weight_kg": <current weight in kg or null>,
+ "goal_type": "lose" | "gain" | "recomp" | "maintain" | null, "goal_weight_kg": <target weight in kg or null>,
+ "activity": "sedentary" | "light" | "moderate" | "active" | null}
+5 foot 9 = 175 cm. Pounds convert to kg. "lose weight / fat kam" = lose, "build muscle / weight badhana" = gain,
+"lose fat and build muscle" = recomp, "maintain / same rakhna" = maintain. "desk job / no exercise" = sedentary,
+"walk / exercise 1-3 days" = light, "3-5 days" = moderate, "6-7 days / physical job" = active.
+A weight said with "target / goal / reach / tak / chahta / chahti / want to be" is goal_weight_kg. Use null for
+anything not said. Never guess."""
+
+
+def extract_profile(answer: str) -> dict:
+    """AI reading of a sentence that may hold several onboarding answers at once. {} if unavailable."""
+    if not available():
+        return {}
+    try:
+        resp = _get_client().chat.completions.create(
+            model=ai_settings()["model"],
+            messages=[{"role": "system", "content": PROFILE_PROMPT},
+                      {"role": "user", "content": f"<answer>{answer[:300]}</answer>"}],
+            response_format={"type": "json_object"},
+            max_completion_tokens=300,
+        )
+        data = json.loads(resp.choices[0].message.content or "{}")
+        return data if isinstance(data, dict) else {}
+    except (openai.OpenAIError, json.JSONDecodeError, ValueError, TypeError) as e:
+        log.warning("Profile extraction failed: %s", e)
+        return {}
+
+
 def extract_number(field: str, answer: str) -> float | None:
     """AI fallback for onboarding answers the rule parser can't read."""
     if not available() or field not in ("age", "height_cm", "weight_kg", "goal_weight_kg"):

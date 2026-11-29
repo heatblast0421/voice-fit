@@ -51,7 +51,7 @@ export default function Aaj() {
         <section className="hero welcome">
           <div className="hero-copy">
             <p className="hero-kicker">Hi! I'm your Bolo Fit coach</p>
-            <h2 className="hero-title">Answer 4 quick questions and get your daily target.</h2>
+            <h2 className="hero-title">Answer a few quick questions, or say it all at once, and get your daily target.</h2>
             <p className="hero-text">Your age, height, weight and goal weight. Just say the answers and I'll work out your calories and protein.</p>
             <div className="hero-actions">
               <button className="btn btn-dark btn-lg" onClick={c.startOnboarding}><span className="btn-mic">🎤</span> Set up by voice</button>

@@ -380,7 +380,34 @@ class VoiceImpl implements Voice {
     return out.length ? out : [text];
   }
 
-  private async fetchClip(text: string): Promise<string | null> {
+  // Recent clips by text + voice settings: fixed lines (setup questions) play at once the second time,
+  // and prefetch() can load them before they are needed.
+  private clipCache = new Map<string, Promise<string | null>>();
+
+  private clipKey(text: string) {
+    return `${this.lang}|${this.getSpeaker()}|${this.pace}|${text}`;
+  }
+
+  /** Load the audio for lines we are about to say, so there is no wait when we say them. */
+  prefetch(lines: string[]) {
+    if (!this.sarvam) return;
+    for (const line of lines) for (const c of this.clips(line)) void this.fetchClip(c);
+  }
+
+  private fetchClip(text: string): Promise<string | null> {
+    const key = this.clipKey(text);
+    const hit = this.clipCache.get(key);
+    if (hit) return hit;
+    const job = this.fetchClipNow(text).then((clip) => {
+      if (!clip) this.clipCache.delete(key); // failures are not remembered
+      return clip;
+    });
+    this.clipCache.set(key, job);
+    if (this.clipCache.size > 60) this.clipCache.delete(this.clipCache.keys().next().value as string);
+    return job;
+  }
+
+  private async fetchClipNow(text: string): Promise<string | null> {
     try {
       const r = await fetch('/api/diary/tts', {
         method: 'POST',

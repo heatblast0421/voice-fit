@@ -92,7 +92,7 @@ export default function Profile() {
           ) : (
             <>
               <p className="hero-kicker">No target set yet</p>
-              <h2 className="hero-title">Answer 4 quick questions</h2>
+              <h2 className="hero-title">Answer a few quick questions</h2>
               <p className="hero-text">Fill them in below, or set up by voice.</p>
             </>
           )}
