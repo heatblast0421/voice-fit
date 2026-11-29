@@ -81,7 +81,7 @@ function recentChat(history) {
     .map((m) => ({ role: m.who === 'you' ? 'user' : 'assistant', content: m.text.trim().slice(0, 400) }));
 }
 
-async function askModel(text, pending, { env, fetchImpl, hour, history, context, notes, earlier, correction }) {
+async function askModel(text, pending, { env, fetchImpl, hour, history, context, notes, earlier, correction, lang }) {
   const base = env.LLM_BASE_URL.replace(/\/+$/, '');
   const res = await fetchImpl(`${base}/chat/completions`, {
     method: 'POST',
@@ -96,6 +96,8 @@ async function askModel(text, pending, { env, fetchImpl, hour, history, context,
         { role: 'system', content: systemPrompt(pending, mealForHour(hour ?? new Date().getHours()), context, /[\u0900-\u097f]/.test(text) ? 'Devanagari' : 'Latin', notes, earlierText(earlier)) },
         ...recentChat(history),
         ...(correction ? [{ role: 'system', content: correction }] : []),
+        // English coach mode: the user chose English, so the reply is plain English whatever the script.
+        ...(lang === 'en' ? [{ role: 'system', content: 'The user chose English as the coach language: write "reply" and "speak" in plain, natural English (Indian food names are fine).' }] : []),
         { role: 'user', content: String(text).slice(0, 500) },
       ],
       response_format: { type: 'json_object' },
@@ -181,6 +183,9 @@ const SAFE = {
   en: 'Mujhe aapki diet ke hisaab se pakka suggestion nahi mila. Please khaane ka label dekh lein aur doctor ya dietitian se poochein.',
 };
 
+const SAFE_ENGLISH = "I couldn't find a suggestion I'm sure fits your diet. Please check the food label and ask a doctor or dietitian.";
+const KEEP_OPEN_ENGLISH = 'No problem! Just say the word if you need anything else.';
+
 const WATER_WORDS = /paani|pani|water|पानी|वाटर|\bjal\b|जल/i;
 
 const KEEP_OPEN = {
@@ -207,9 +212,9 @@ function dietClashes(parsed, notes) {
  * Parse with the LLM. Returns null when the model is not configured or its answer does not check out;
  * throws on network or HTTP errors. The caller falls back to the rule parser in both cases.
  */
-export async function llmParse(text, { hour, pending, history, context, notes, earlier, env = process.env, fetchImpl = fetch } = {}) {
+export async function llmParse(text, { hour, pending, history, context, notes, earlier, lang, env = process.env, fetchImpl = fetch } = {}) {
   if (!llmConfigured(env)) return null;
-  const ask = (correction) => askModel(text, pending, { env, fetchImpl, hour, history, context, notes, earlier, correction });
+  const ask = (correction) => askModel(text, pending, { env, fetchImpl, hour, history, context, notes, earlier, correction, lang });
   let parsed = toParsed(await ask(), { hour, pending });
 
   // The model is not trusted with allergies: check what it recommended against the user's saved diet.
@@ -221,7 +226,7 @@ export async function llmParse(text, { hour, pending, history, context, notes, e
     bad = dietClashes(parsed, notes);
     if (bad.length) {
       const hindi = /[\u0900-\u097f]/.test(text);
-      parsed = { intent: 'chat', reply: hindi ? SAFE.hi : SAFE.en, speak: SAFE.en, suggest: [], flagged: true, source: 'llm' };
+      parsed = { intent: 'chat', reply: lang === 'en' ? SAFE_ENGLISH : hindi ? SAFE.hi : SAFE.en, speak: lang === 'en' ? SAFE_ENGLISH : SAFE.en, suggest: [], flagged: true, source: 'llm' };
     }
   }
 
@@ -236,7 +241,7 @@ export async function llmParse(text, { hour, pending, history, context, notes, e
   // the mic back, keeping it open costs nothing (it pauses by itself when nothing is heard), so keep it open.
   if (parsed?.intent === 'end_chat' && awaitingAnswer(history, pending)) {
     const hindi = /[\u0900-\u097f]/.test(text);
-    return { intent: 'chat', reply: hindi ? KEEP_OPEN.hi : KEEP_OPEN.en, speak: KEEP_OPEN.en, suggest: [], source: 'llm' };
+    return { intent: 'chat', reply: lang === 'en' ? KEEP_OPEN_ENGLISH : hindi ? KEEP_OPEN.hi : KEEP_OPEN.en, speak: lang === 'en' ? KEEP_OPEN_ENGLISH : KEEP_OPEN.en, suggest: [], source: 'llm' };
   }
 
   // A correction ("no, one katori dal") must keep the rest of the pending meal. The model often

@@ -2,6 +2,7 @@ import express from 'express';
 import { FOODS, FOOD_BY_ID } from './foods.js';
 import { llmConfigured, llmParse } from './llm.js';
 import { parseUtterance } from './parser.js';
+import { seedDemo } from './seed.js';
 import { Store } from './store.js';
 import { VOICES, paceFor, speakerFor } from './voices.js';
 
@@ -72,10 +73,10 @@ app.get('/api/diary', h((req) => store.diary(dateOf(req.query.date))));
 // The LLM understands the sentence when a key is set; the rule parser is the fallback (no key, error,
 // timeout, or an answer that does not check out), so the app always works.
 app.post('/api/parse', h(async (req) => {
-  const { text = '', hour, pending = null, history = [], date, chatId } = req.body ?? {};
+  const { text = '', hour, pending = null, history = [], date, chatId, lang } = req.body ?? {};
   if (llmConfigured()) {
     try {
-      const parsed = await llmParse(text, { hour, pending, history, context: todaySummary(dateOf(date)), notes: store.data.notes, earlier: store.earlierMessages(Number(chatId)) });
+      const parsed = await llmParse(text, { hour, pending, history, context: todaySummary(dateOf(date)), notes: store.data.notes, earlier: store.earlierMessages(Number(chatId)), lang: lang === 'en' ? 'en' : 'hi' });
       if (parsed) {
         if (parsed.remember) store.addNote(parsed.remember); // the coach said "noted": really keep it
         return parsed;
@@ -121,11 +122,24 @@ app.post('/api/diary/water', h((req) => {
   return store.diary(date);
 }));
 
+// Testing: empty one day (the app calls this for today on every load while setup-on-load is on).
+app.delete('/api/day/:date', h((req) => {
+  const date = dateOf(req.params.date);
+  store.clearDay(date);
+  return store.diary(date);
+}));
+
 app.delete('/api/entry/:id', h((req) => {
   const gone = store.remove(Number(req.params.id));
   if (!gone) throw Object.assign(new Error('no such entry'), { status: 404 });
   return store.diary(gone.entry.date);
 }));
+
+// Analytics: one row per day (oldest first) and the weights in range. ?days=30|60|90, default 90.
+app.get('/api/history', h((req) => store.history(Number(req.query.days) || 90, today())));
+
+// Log today's (or a given day's) body weight. One per day; a second one replaces the first.
+app.post('/api/weight', h((req) => ({ weight: store.addWeight(dateOf(req.body?.date), req.body?.kg) })));
 
 app.get('/api/goals', h(() => store.data.goals));
 app.put('/api/goals', h((req) => store.setGoals(req.body ?? {})));
@@ -183,7 +197,11 @@ app.post('/api/stt', express.raw({ type: '*/*', limit: '10mb' }), async (req, re
       const form = new FormData();
       form.append('file', new Blob([req.body], { type }), type.includes('wav') ? 'speech.wav' : 'speech.webm');
       form.append('model', model);
-      form.append('language_code', 'unknown');
+      // English mode: en-IN. Hinglish: hi-IN in code-mix mode (English words stay in Latin letters),
+      // the best of the benchmarked options. No language given: let Sarvam detect it.
+      const lang = req.query?.lang;
+      form.append('language_code', lang === 'en' ? 'en-IN' : lang === 'hi' ? 'hi-IN' : 'unknown');
+      if (lang === 'hi' && model === 'saaras:v4') form.append('mode', 'codemix');
       const resp = await fetch('https://api.sarvam.ai/speech-to-text', {
         method: 'POST',
         headers: { 'api-subscription-key': SARVAM_KEY },
@@ -199,5 +217,7 @@ app.post('/api/stt', express.raw({ type: '*/*', limit: '10mb' }), async (req, re
 });
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  // A fresh install gets ~75 days of demo history once (DEMO_HISTORY=0 turns it off).
+  if (seedDemo(store, today())) console.log('demo history: seeded the last 75 days');
   app.listen(PORT, '0.0.0.0', () => console.log(`api on :${PORT} (sarvam ${SARVAM_KEY ? 'on' : 'key not set'})`));
 }

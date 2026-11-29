@@ -38,6 +38,12 @@ export type Parsed =
   | { intent: 'chat'; reply: string; speak?: string; remember?: string }
   | { intent: 'unknown'; text: string };
 
+export interface HistoryDay {
+  date: string; kcal: number; protein: number; carbs: number; fat: number; water_ml: number; burned: number; workouts: number;
+  goal_kcal: number; goal_protein: number; goal_water: number; logged: boolean;
+}
+export interface History { goals: Nutrients & { water: number }; days: HistoryDay[]; weights: { date: string; kg: number }[] }
+
 async function json<T>(r: Response): Promise<T> {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((body as { error?: string }).error ?? r.statusText);
@@ -60,11 +66,15 @@ export const api = {
   parse: (
     text: string,
     pending: { meal: Meal; items: ParsedItem[] } | null = null,
-    extra: { history?: { who: 'you' | 'coach'; text: string }[]; date?: string; chatId?: number } = {},
+    extra: { history?: { who: 'you' | 'coach'; text: string }[]; date?: string; chatId?: number; lang?: 'en' | 'hi' } = {},
   ) => post<Parsed>('/api/diary/parse', { text, hour: new Date().getHours(), pending, ...extra }),
   commit: (date: string, parsed: Parsed) => post<Diary>('/api/diary/commit', { date, parsed }),
   addWater: (date: string, ml: number) => post<Diary>('/api/diary/diary/water', { date, ml }),
   setGoals: (goals: Partial<Nutrients & { water: number }>) =>
     fetch('/api/diary/goals', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(goals) }).then((r) => json<Nutrients & { water: number }>(r)),
+  history: (days = 90) => fetch(`/api/diary/history?days=${days}`).then((r) => json<History>(r)),
+  addWeight: (date: string, kg: number) => post<{ weight: { date: string; kg: number } }>('/api/diary/weight', { date, kg }),
+  /** Testing: empty one day. */
+  clearDay: (date: string) => fetch(`/api/diary/day/${date}`, { method: 'DELETE' }).then((r) => json<Diary>(r)),
   remove: (id: number) => fetch(`/api/diary/entry/${id}`, { method: 'DELETE' }).then((r) => json<Diary>(r)),
 };

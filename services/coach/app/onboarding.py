@@ -18,8 +18,8 @@ QUESTIONS = {
     "height_cm": ("Aapki height kitni hai? Jaise 5 foot 8 inch, ya 172 centimetre.",
                   "What is your height? For example 5 foot 8 inches, or 172 centimetres."),
     "weight_kg": ("Abhi aapka weight kitne kilo hai?", "What is your current weight in kilos?"),
-    "goal_weight_kg": ("Aap kitne kilo tak pahunchna chahte hain? Yaani aapka target weight kya hai?",
-                       "What weight do you want to reach? Your target weight in kilos?"),
+    "goal_weight_kg": ("Aap kitne kilo tak pahunchna chahte hain? Yaani aapka target weight kya hai? Pata nahi to boliye, aap hi calculate karo.",
+                       "What weight do you want to reach? Say it in kilos, or say: calculate it for me."),
 }
 
 RETRY = {

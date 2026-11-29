@@ -1,5 +1,5 @@
 // Small shared UI pieces: progress ring, bar, icons, the mic orb.
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { VoiceState } from '../voice';
 
 export function Ring({ value, max, size = 180, stroke = 14, color = 'var(--haldi)', track = 'var(--paper-2)', children, label }: {
@@ -8,11 +8,17 @@ export function Ring({ value, max, size = 180, stroke = 14, color = 'var(--haldi
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const pct = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0;
+  // color="grad" draws the arc in the accent gradient (cyan to violet).
+  const gid = `ring-${useId().replace(/:/g, '')}`;
+  const stroke2 = color === 'grad' ? `url(#${gid})` : color;
   return (
     <div className="ring" style={{ width: size, height: size }} role={label ? 'img' : undefined} aria-label={label}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        {color === 'grad' && (
+          <defs><linearGradient id={gid} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5ee7ff" /><stop offset="1" stopColor="#7b61ff" /></linearGradient></defs>
+        )}
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        {pct > 0 && <circle className="ring-arc" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
+        {pct > 0 && <circle className="ring-arc" cx={size / 2} cy={size / 2} r={r} fill="none" stroke={stroke2} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={`${c * pct} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />}
       </svg>
       <div className="ring-center">{children}</div>
@@ -53,6 +59,7 @@ export const Icon = {
   arrow: svg(path('M5 12h14M13 6l6 6-6 6'), 18),
   spark: svg(<path fill="currentColor" d="M12 2l1.8 5.6L19 9.4l-5.2 1.8L12 17l-1.8-5.8L5 9.4l5.2-1.8z" />, 16),
   shield: svg(path('M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z'), 16),
+  chart: svg(path('M4 20V10M10 20V4M16 20v-7M22 20H2')),
 };
 
 export function MicIcon({ size = 28 }: { size?: number }) {
@@ -81,10 +88,10 @@ export function Orb({ state, active, onClick, size = 'lg', disabled, label }: {
 }
 
 export function micLabel(state: VoiceState, active: boolean, thinking: boolean, notice: string) {
-  if (thinking) return 'Soch rahi hoon…';
-  if (!active) return notice || 'Dabaiye aur boliye';
-  if (state === 'speaking') return 'Bol rahi hoon… beech mein bolne ke liye dabaiye';
-  return 'Sun rahi hoon… rokne ke liye dabaiye';
+  if (thinking) return 'Thinking…';
+  if (!active) return notice || 'Tap and speak';
+  if (state === 'speaking') return 'Speaking… tap to interrupt';
+  return 'Listening… tap to stop';
 }
 
 export const nf = new Intl.NumberFormat('en-IN');

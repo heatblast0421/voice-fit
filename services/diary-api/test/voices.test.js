@@ -40,3 +40,11 @@ test('every listed voice has an id, a name and a description', () => {
   for (const v of VOICES) assert.ok(v.id && v.label && v.description, JSON.stringify(v));
   assert.equal(new Set(VOICES.map((v) => v.id)).size, VOICES.length);
 });
+
+test('every voice is tagged with its coach language, and both languages default to Ritu', async () => {
+  const { DEFAULT_VOICE } = await import('../src/voices.js');
+  assert.ok(VOICES.every((v) => v.lang === 'hi' || v.lang === 'en'));
+  assert.ok(VOICES.filter((v) => v.lang === 'en').length >= 8);
+  assert.equal(speakerFor('bulbul:v4-flash', DEFAULT_VOICE.en), 'ritu_en_medical');
+  assert.equal(speakerFor('bulbul:v4-flash', DEFAULT_VOICE.hi), 'ritu_hi_conversation');
+});

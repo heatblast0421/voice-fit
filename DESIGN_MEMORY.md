@@ -10,13 +10,16 @@ forms ("bata sakti hoon"). UI copy is Roman Hinglish, short, and never shames fo
 - Hero card first, then quick ask, coach card, chips, and a two-column grid of cards from 1000px.
 
 ## Typography
-- Fraunces for display text, big numbers and card titles. Plus Jakarta Sans for everything else.
+- Plus Jakarta Sans for everything (display at 800 weight, tight letter-spacing -0.03 to -0.05em). Noto Sans Devanagari as fallback.
 - Tabular numerals (`.num`) for every number.
 
-## Colour
-- One accent, haldi (turmeric). The hero uses a turmeric gradient with dark text `#2a1800`.
-- Data colours: protein mehendi green, carbs kesar, fat gulabi, water neel, over goal or danger chili.
-- Light theme only for now. The camera view keeps a dark backdrop for contrast.
+## Colour ("Aurora Glass", Nov 2026)
+- Dark only. Night navy `#070b1a` ground with a fixed cyan / violet / pink aurora (gradients on `body::before`).
+- Cards are frosted glass: `rgba(255,255,255,.06)` fill, `rgba(255,255,255,.12)` border, top highlight, `backdrop-filter` blur (22px; 14px on phones).
+- One accent: cyan `#5ee7ff` to violet `#7b61ff` gradient (buttons, orb, ring arc, active tab). Text on it is `#061024`.
+- Data colours: protein `#4ee6a6`, carbs `#ffb86b`, fat `#ff7ab8`, water `#6aa8ff`, over goal / danger `#ff6b7a`.
+- Token names from the first design are kept as roles (`--haldi` = accent, `--paper` = ground, `--surface` = glass).
+- No glass over the live camera: the HUD over the video uses near-solid dark chips so pose tracking stays fast.
 
 ## Interaction patterns
 - One conversation engine for all tabs; one mic at a time (Workout stops the diary mic).

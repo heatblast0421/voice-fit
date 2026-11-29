@@ -10,7 +10,7 @@ const DEFAULT_GOALS = { kcal: 2000, carbs: 250, fat: 65, protein: 120, sodium: 2
 export class Store {
   constructor(file) {
     this.file = file;
-    this.data = { nextId: 1, foods: [], water: [], exercise: [], notes: [], chats: [], goals: { ...DEFAULT_GOALS } };
+    this.data = { nextId: 1, foods: [], water: [], exercise: [], weights: [], notes: [], chats: [], goals: { ...DEFAULT_GOALS }, seeded: false };
     try {
       this.data = { ...this.data, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
     } catch {
@@ -66,6 +66,18 @@ export class Store {
       }
     }
     return null;
+  }
+
+  /** Remove every food, water and exercise entry of one day (the app's "start today fresh" for testing). */
+  clearDay(date) {
+    let n = 0;
+    for (const key of ['foods', 'water', 'exercise']) {
+      const before = this.data[key].length;
+      this.data[key] = this.data[key].filter((e) => e.date !== date);
+      n += before - this.data[key].length;
+    }
+    if (n) this.save();
+    return n;
   }
 
   /** Remove the most recently added entry of the day. */
@@ -152,6 +164,60 @@ export class Store {
       this.save();
     }
     return this.data.notes;
+  }
+
+  /** Log the body weight for a day (one per day: a second entry replaces the first). */
+  addWeight(date, kg) {
+    const n = Math.round(Number(kg) * 10) / 10;
+    if (!(n >= 25 && n <= 250)) throw new Error('weight must be between 25 and 250 kg');
+    this.data.weights = this.data.weights.filter((w) => w.date !== date);
+    const entry = { id: this.id(), date, kg: n, at: new Date().toISOString() };
+    this.data.weights.push(entry);
+    this.data.weights.sort((a, b) => a.date.localeCompare(b.date));
+    this.save();
+    return entry;
+  }
+
+  /**
+   * One row per day for the `days` days ending on `today` (oldest first), plus the weights in that range.
+   * Used by the Analytics screen: totals per day, what was burned, the goals, and whether anything was logged.
+   */
+  history(days, today) {
+    const n = Math.min(400, Math.max(1, Math.round(Number(days) || 90)));
+    const end = new Date(`${today}T12:00:00Z`);
+    const dates = Array.from({ length: n }, (_, i) => new Date(end.getTime() - (n - 1 - i) * 86400000).toISOString().slice(0, 10));
+    const first = dates[0];
+    const sumBy = (rows, key) => {
+      const m = new Map();
+      for (const r of rows) if (r.date >= first && r.date <= today) m.set(r.date, (m.get(r.date) ?? 0) + (r[key] ?? 0));
+      return m;
+    };
+    const foods = this.data.foods.filter((e) => e.date >= first && e.date <= today);
+    const per = Object.fromEntries(['kcal', 'protein', 'carbs', 'fat'].map((k) => [k, sumBy(foods, k)]));
+    const count = sumBy(foods.map((e) => ({ date: e.date, one: 1 })), 'one');
+    const water = sumBy(this.data.water, 'ml');
+    const burned = sumBy(this.data.exercise, 'kcal');
+    const workouts = sumBy(this.data.exercise.map((e) => ({ date: e.date, one: 1 })), 'one');
+    const g = this.data.goals;
+    const r1 = (v) => Math.round((v ?? 0) * 10) / 10;
+    return {
+      goals: g,
+      days: dates.map((date) => ({
+        date,
+        kcal: Math.round(per.kcal.get(date) ?? 0),
+        protein: r1(per.protein.get(date)),
+        carbs: r1(per.carbs.get(date)),
+        fat: r1(per.fat.get(date)),
+        water_ml: water.get(date) ?? 0,
+        burned: Math.round(burned.get(date) ?? 0),
+        workouts: workouts.get(date) ?? 0,
+        goal_kcal: g.kcal,
+        goal_protein: g.protein,
+        goal_water: g.water,
+        logged: (count.get(date) ?? 0) > 0,
+      })),
+      weights: this.data.weights.filter((w) => w.date >= first && w.date <= today).map(({ date, kg }) => ({ date, kg })),
+    };
   }
 
   setGoals(goals) {

@@ -8,8 +8,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { api as diaryApi, MEALS, type Diary, type Parsed } from '../diary/api';
 import { askAgainText, confirmText, correctionOf, diaryText, langOf, loggedText, NO, PHRASE, plain, remainingText, skippedText, YES, type Lang } from '../diary/replies';
 import { coachApi, localISO, type CoachMeal } from '../coach/api';
-import { getProfile, goalsFrom, setProfile, type Targets } from '../shared/profile';
+import { getProfile, goalsFrom, setProfile, useProfile, type Targets } from '../shared/profile';
 import { voice, type VoiceState } from '../voice';
+import { CALC_GOAL, suggestGoalWeight } from '../shared/healthyWeight';
 
 export type Who = 'you' | 'coach';
 export interface LogLine { who: Who; text: string; tag?: string }
@@ -37,7 +38,7 @@ function coachMeals(d: Diary | null): CoachMeal[] {
   });
 }
 
-interface Onboard { active: boolean; step: string | null; answers: Record<string, number> }
+interface Onboard { active: boolean; step: string | null; answers: Record<string, number>; /** log length when setup began, so old chat is not shown as an answer */ from?: number }
 
 interface ConversationValue {
   date: string;
@@ -65,6 +66,12 @@ interface ConversationValue {
   onboard: Onboard;
   startOnboarding: () => void;
   cancelOnboarding: () => void;
+  /** Open setup at the language choice (shown on every page load while testing). */
+  openSetup: () => void;
+  /** Language picked on the setup screen: save it, then start the 4 questions. */
+  chooseLang: (l: 'en' | 'hi') => void;
+  /** "Calculate for me" on the goal-weight question. */
+  calcGoal: () => void;
   applyTargets: (t: Targets, weightKg: number) => Promise<void>;
 }
 
@@ -76,7 +83,8 @@ export function useConversation() {
   return v;
 }
 
-export function ConversationProvider({ children }: { children: ReactNode }) {
+/** `fresh`: start with a new, empty chat instead of reopening the last one (testing: every load starts clean). */
+export function ConversationProvider({ children, fresh = false }: { children: ReactNode; fresh?: boolean }) {
   const [date, setDateState] = useState(today());
   const [diary, setDiaryState] = useState<Diary | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
@@ -90,6 +98,9 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<string[]>([]);
   const [onboard, setOnboardState] = useState<Onboard>({ active: false, step: null, answers: {} });
   const [chatId, setChatId] = useState(0);
+  // The voice listens and speaks in the coach language chosen in Profile (English by default).
+  const coachLang = useProfile().lang;
+  useEffect(() => { voice.setLang(coachLang); }, [coachLang]);
 
   // Voice callbacks are registered once, so they read live values through refs.
   const dateRef = useRef(date); dateRef.current = date;
@@ -120,7 +131,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     await voice.say(spoken ?? text, () => { shown = true; addLog('coach', text, tag); });
     if (!shown) addLog('coach', text, tag); // voice off or failed: still show it
   };
-  const say2 = (f: (l: Lang) => string, lang: Lang, tag?: string) => reply(f(lang), voice.speaksHindi() ? undefined : f('en'), tag);
+  // Without a real Hindi voice, Devanagari replies are spoken in Latin Hinglish instead.
+  const say2 = (f: (l: Lang) => string, lang: Lang, tag?: string) => reply(f(lang), lang === 'hi' && !voice.speaksHindi() ? f('hl') : undefined, tag);
+  /** Reply language: English unless the user picked Hinglish, then the script they used. */
+  const replyLang = (text: string): Lang => (getProfile().lang === 'en' ? 'en' : langOf(text));
 
   const refreshDiary = useCallback(async () => {
     try { setDiary(await diaryApi.diary(dateRef.current)); setError(''); } catch (e) { setError(offlineMessage(e)); }
@@ -131,6 +145,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void voice.init().then(setCaps);
     diaryApi.notes().then((r) => setNotes(r.notes)).catch(() => setNotes([]));
+    if (fresh) {
+      void diaryApi.newChat().then(({ id }) => { chatIdRef.current = id; setChatId(id); }).catch(() => { /* not saved; chat still works */ });
+      return;
+    }
     diaryApi.chats()
       .then(async (r) => {
         chatIdRef.current = r.current; setChatId(r.current);
@@ -150,6 +168,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // ------------------------------------------------------------ onboarding
   async function onboardTurn(step: string | null, answer: string) {
     const o = onboardRef.current;
+    // Goal weight: "calculate it for me" becomes a healthy target from the answers so far.
+    if (step === 'goal_weight_kg' && CALC_GOAL.test(answer) && o.answers.height_cm && o.answers.weight_kg) {
+      answer = `${suggestGoalWeight({ age: o.answers.age ?? 30, height_cm: o.answers.height_cm, weight_kg: o.answers.weight_kg }).kg} kg`;
+    }
     const lang = getProfile().lang;
     setThinking(true);
     try {
@@ -163,7 +185,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         await reply(r.text, r.speak, 'setup');
         return;
       }
-      setOnboard({ active: true, step: r.step, answers: r.profile });
+      setOnboard({ active: true, step: r.step, answers: r.profile, from: o.from });
       await reply(r.text, r.speak, 'setup');
     } catch (e) {
       setHandsFree(false);
@@ -176,9 +198,30 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     voice.stopSpeaking();
     setPending(null);
     setError('');
-    setOnboard({ active: true, step: null, answers: {} });
+    setOnboard({ active: true, step: null, answers: {}, from: logRef.current.length });
     setHandsFree(true); // answer by voice; the mic opens after each question
     void onboardTurn(null, '').finally(() => resumeListening());
+  };
+
+  const openSetup = () => {
+    voice.stopSpeaking();
+    setPending(null);
+    setError('');
+    setHandsFree(false);
+    setOnboard({ active: true, step: 'lang', answers: {} });
+  };
+
+  const chooseLang = (l: 'en' | 'hi') => {
+    setProfile({ lang: l, langChosen: true });
+    voice.setLang(l);
+    startOnboarding(); // the click is a user gesture, so the mic may open right away
+  };
+
+  const calcGoal = () => {
+    const o = onboardRef.current;
+    if (o.step !== 'goal_weight_kg' || !o.answers.height_cm || !o.answers.weight_kg) return;
+    const kg = suggestGoalWeight({ age: o.answers.age ?? 30, height_cm: o.answers.height_cm, weight_kg: o.answers.weight_kg }).kg;
+    void handleUtteranceRef.current(`${kg} kg`);
   };
 
   const cancelOnboarding = () => {
@@ -195,7 +238,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setPending(null);
     const d = await diaryApi.commit(dateRef.current, p);
     setDiary(d);
-    await say2((l) => loggedText(p, d, l), langOf(logRef.current.at(-1)?.text ?? ''), 'diary');
+    await say2((l) => loggedText(p, d, l), replyLang(logRef.current.at(-1)?.text ?? ''), 'diary');
   }
 
   async function askCoach(text: string, lang: Lang) {
@@ -204,7 +247,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     const history = logRef.current.slice(-7, -1).map((m) => ({ role: m.who === 'you' ? 'user' as const : 'assistant' as const, text: m.text }));
     return coachApi.chat({
       message: text,
-      lang: /[ऀ-ॿ]/.test(text) ? 'hi' : p.lang === 'en' && lang === 'en' ? 'en' : 'hi',
+      lang: p.lang === 'en' && lang === 'en' ? 'en' : 'hi',
       profile: { age: p.age, height_cm: p.height_cm, weight_kg: p.weight_kg, goal_weight_kg: p.goal_weight_kg, notes: notesRef.current },
       meals: coachMeals(d),
       now: localISO(),
@@ -218,7 +261,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     setNotice('');
     setError('');
     addLog('you', text);
-    const lang = langOf(text);
+    const lang = replyLang(text);
     try {
       if (onboardRef.current.active) return await onboardTurn(onboardRef.current.step, text);
       setThinking(true);
@@ -239,7 +282,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       const early = QUESTION.test(text) ? askCoach(text, lang).catch(() => null) : null;
       const history = logRef.current.slice(-9, -1).map((m) => ({ who: m.who, text: m.text }));
       const p = await diaryApi
-        .parse(text, cur ? { meal: cur.meal, items: cur.items } : null, { history, date: dateRef.current, chatId: chatIdRef.current })
+        .parse(text, cur ? { meal: cur.meal, items: cur.items } : null, { history, date: dateRef.current, chatId: chatIdRef.current, lang: getProfile().lang })
         .catch(() => ({ intent: 'unknown', text } as Parsed));
       const coach = async () => {
         const r = await (early ?? askCoach(text, lang).catch(() => null));
@@ -281,7 +324,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
         case 'chat':
           if (p.remember) {
             void diaryApi.notes().then((r) => setNotes(r.notes));
-            return await reply(p.reply, voice.speaksHindi() ? undefined : p.speak, 'yaad rakha');
+            return await reply(p.reply, voice.speaksHindi() || getProfile().lang === 'en' ? undefined : p.speak, 'yaad rakha');
           }
           return await coach();
         default:
@@ -304,6 +347,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 
   const latest = useRef(handleUtterance);
   latest.current = handleUtterance;
+  const handleUtteranceRef = latest;
   useEffect(() => {
     voice.onUtterance((t) => void latest.current(t));
     voice.onState(setVstate);
@@ -311,7 +355,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
       if (!handsFreeRef.current || voice.isSpeaking()) return;
       if (++idleRounds.current >= 3) {
         setHandsFree(false);
-        setNotice('Kuch sunai nahi diya, mic band kar diya. Bolne ke liye phir dabaiye.');
+        setNotice("Didn't hear anything, so the mic is off. Tap to speak again.");
         return;
       }
       setTimeout(() => handsFreeRef.current && voice.startListening('conversation'), 400);
@@ -369,7 +413,7 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     confirmPending: () => commitPending().catch((e) => setError(offlineMessage(e))),
     cancelPending: () => setPending(null),
     vstate, handsFree, thinking, notice, error, caps, toggleMic, stopAll, send, clearChat, chatId, notes, removeNote,
-    onboard, startOnboarding, cancelOnboarding, applyTargets,
+    onboard, startOnboarding, cancelOnboarding, openSetup, chooseLang, calcGoal, applyTargets,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [date, diary, log, pending, vstate, handsFree, thinking, notice, error, caps, chatId, notes, onboard]);
 
@@ -377,5 +421,5 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
 }
 
 function offlineMessage(e: unknown) {
-  return e instanceof TypeError ? 'Server tak nahi pahunch paye. Kya app chal raha hai (docker compose up)?' : (e as Error).message;
+  return e instanceof TypeError ? "Can't reach the server. Is the app running (docker compose up)?" : (e as Error).message;
 }

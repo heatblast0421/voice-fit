@@ -1,0 +1,99 @@
+/* Analytics tab. Aurora Glass tokens from tokens.css; cards, seg and legend dots reuse app.css patterns. */
+
+.analytics .page-head.row { align-items: flex-end; }
+
+/* KPI tiles: 2 columns on phones, 3 on tablets, 6 on wide screens */
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; position: relative; z-index: 1; }
+@media (min-width: 720px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1240px) { .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.kpi .eyebrow { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-value { display: flex; align-items: baseline; gap: 5px; }
+.kpi-value b { font: 800 30px/1.05 var(--font-display); letter-spacing: -0.04em; }
+.kpi-value small { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.kpi-sub { font-size: 12px; color: var(--ink-3); line-height: 1.35; }
+.kpi.good .kpi-value b { background: linear-gradient(135deg, #ffffff 10%, #9ff5d2); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kpi.warn .kpi-value b { color: var(--kesar); }
+
+/* Main grid: one column on phones, two on laptops; .wide spans both */
+.an-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; position: relative; z-index: 1; }
+@media (min-width: 1000px) {
+  .an-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .an-grid .wide { grid-column: 1 / -1; }
+  .an-grid .verdict { grid-column: 1 / -1; }
+}
+.an-grid .card { min-width: 0; }
+
+/* Verdict */
+.verdict { display: flex; flex-direction: column; gap: 8px; background: linear-gradient(135deg, rgba(78, 230, 166, 0.14), rgba(94, 231, 255, 0.08) 60%, rgba(123, 97, 255, 0.08)); border-color: rgba(78, 230, 166, 0.3); }
+.verdict.fast, .verdict.slow { background: linear-gradient(135deg, rgba(255, 184, 107, 0.16), rgba(123, 97, 255, 0.08)); border-color: rgba(255, 184, 107, 0.35); }
+.verdict .tag { color: var(--mehendi); }
+.verdict.fast .tag, .verdict.slow .tag { color: var(--kesar); }
+.verdict-title { margin: 0; font: 800 clamp(22px, 3vw, 30px)/1.15 var(--font-display); letter-spacing: -0.03em; }
+.verdict-title b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.verdict p { margin: 0; max-width: 70ch; }
+.verdict-eta { font-size: 15px; }
+.verdict-bar { height: 10px; border-radius: 99px; background: var(--paper-2); overflow: hidden; margin-top: 4px; }
+.verdict-bar span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--mehendi), var(--haldi)); box-shadow: 0 0 12px rgba(78, 230, 166, 0.45); }
+
+/* Charts */
+.chart { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .grid { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1; }
+.chart .axis { fill: var(--ink-3); font: 600 11px var(--font-body); font-variant-numeric: tabular-nums; }
+.chart .axis.strong { fill: var(--ink); }
+.chart .goal { stroke: var(--mehendi); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: 0.85; }
+.chart .goal-label { fill: var(--mehendi); }
+.chart .end-label { fill: var(--ink); font-weight: 800; font-size: 12px; }
+.chart .pt { fill: rgba(170, 180, 214, 0.55); }
+.chart .pt-end { fill: var(--haldi); stroke: var(--paper); stroke-width: 2; filter: drop-shadow(0 0 6px var(--haldi-glow)); }
+.chart .bar-on { fill: var(--haldi); opacity: 0.85; }
+.chart .bar-over { fill: var(--chili); opacity: 0.9; }
+.chart .bar-miss { fill: rgba(255, 255, 255, 0.14); }
+.chart .bar-water { fill: var(--neel); }
+.chart .bar-water.low { fill: rgba(106, 168, 255, 0.4); }
+.chart .bar-work { fill: var(--violet); }
+.chart.mini { margin: 8px 0 6px; }
+.chart.heat { max-width: 420px; }
+.hm-on { fill: var(--haldi); opacity: 0.85; }
+.hm-over { fill: var(--kesar); opacity: 0.8; }
+.hm-miss { fill: rgba(255, 255, 255, 0.07); stroke: rgba(255, 255, 255, 0.1); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.legend .dot-raw { background: rgba(170, 180, 214, 0.55); border-radius: 50%; }
+.legend .dot-avg { background: var(--grad); height: 4px; width: 16px; border-radius: 2px; }
+.legend .dot-miss { background: rgba(255, 255, 255, 0.14); }
+
+/* Macro split */
+.macro-stack { display: flex; height: 14px; border-radius: 99px; overflow: hidden; gap: 3px; margin: 4px 0 14px; }
+.macro-stack span { display: block; height: 100%; border-radius: 99px; }
+.macro-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.macro-list li { display: grid; grid-template-columns: 12px 1fr auto 64px; align-items: center; gap: 10px; font-size: 14px; }
+.macro-list i { width: 10px; height: 10px; border-radius: 50%; }
+.macro-list b { font-weight: 800; }
+.macro-list span { text-align: right; color: var(--ink-3); }
+
+/* Water */
+.big-stat { display: flex; align-items: baseline; gap: 8px; }
+.big-stat b { font: 800 34px/1 var(--font-display); letter-spacing: -0.04em; color: var(--neel); }
+.big-stat span { color: var(--ink-2); font-size: 13px; }
+
+/* Insights */
+.insights ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.insights li { position: relative; padding-left: 22px; line-height: 1.5; }
+.insights li::before { content: ""; position: absolute; left: 2px; top: 0.55em; width: 9px; height: 9px; border-radius: 50%; background: var(--grad); box-shadow: 0 0 8px var(--haldi-glow); }
+
+.analytics .small { font-size: 12.5px; margin: 0; }
+@media (max-width: 420px) {
+  .kpi-value b { font-size: 26px; }
+  .analytics .seg button { padding: 0 10px; }
+}
+/* The big charts are drawn 640 units wide, so on a phone their labels need larger units to stay readable. */
+@media (max-width: 600px) {
+  .chart:not(.mini):not(.heat) .axis { font-size: 19px; }
+  .chart:not(.mini):not(.heat) .end-label { font-size: 20px; }
+}
+
+/* session count inside a workout bar */
+.chart .axis.on-bar { fill: #fff; font-weight: 700; }

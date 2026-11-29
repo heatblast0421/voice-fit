@@ -3,9 +3,9 @@ import { qtyWord } from '../diary/replies';
 import { useConversation } from '../engine/conversation';
 import { round1 } from '../ui/kit';
 
-const MEAL_HI: Record<string, string> = { breakfast: 'nashte', lunch: 'lunch', dinner: 'dinner', snacks: 'snacks' };
+const MEAL_EN: Record<string, string> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snacks: 'snacks' };
 
-// A meal waits here until the user says "haan" (or taps), says "nahi", or corrects it.
+// A meal waits here until the user says "yes" (or taps), says "no", or corrects it.
 export default function ConfirmSheet() {
   const { pending, confirmPending, cancelPending } = useConversation();
   const yes = useRef<HTMLButtonElement>(null);
@@ -24,7 +24,7 @@ export default function ConfirmSheet() {
     <div className="sheet-wrap">
       <section className="sheet" role="dialog" aria-modal="false" aria-labelledby="sheet-title">
         <div className="sheet-grip" aria-hidden="true" />
-        <h2 id="sheet-title">{MEAL_HI[pending.meal] ?? pending.meal} mein jod doon?</h2>
+        <h2 id="sheet-title">Add to {MEAL_EN[pending.meal] ?? pending.meal}?</h2>
         <ul className="sheet-items">
           {pending.items.map((i, n) => (
             <li key={n}>
@@ -36,12 +36,12 @@ export default function ConfirmSheet() {
             </li>
           ))}
         </ul>
-        <div className="sheet-total"><span>Kul</span><b className="num">{total} kcal</b></div>
+        <div className="sheet-total"><span>Total</span><b className="num">{total} kcal</b></div>
         <div className="sheet-actions">
-          <button ref={yes} className="btn btn-primary btn-lg" onClick={() => void confirmPending()}>Haan, jodo</button>
-          <button className="btn btn-ghost btn-lg" onClick={cancelPending}>Nahi</button>
+          <button ref={yes} className="btn btn-primary btn-lg" onClick={() => void confirmPending()}>Yes, add it</button>
+          <button className="btn btn-ghost btn-lg" onClick={cancelPending}>No</button>
         </div>
-        <p className="sheet-hint">Ya bas boliye “haan” ya “nahi, ek katori dal”.</p>
+        <p className="sheet-hint">Or just say “yes”, or correct it: “no, one bowl of dal”.</p>
       </section>
     </div>
   );

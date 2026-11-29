@@ -6,12 +6,12 @@ import { go } from '../shell/App';
 import { isComplete, useProfile } from '../shared/profile';
 import { Bar, Icon, micLabel, nf, Orb, Ring, round1 } from '../ui/kit';
 
-const MEAL_LABEL: Record<Meal, string> = { breakfast: 'Nashta', lunch: 'Lunch', snacks: 'Snacks', dinner: 'Dinner' };
+const MEAL_LABEL: Record<Meal, string> = { breakfast: 'Breakfast', lunch: 'Lunch', snacks: 'Snacks', dinner: 'Dinner' };
 const ORDER: Meal[] = ['breakfast', 'lunch', 'snacks', 'dinner'];
-const CHIPS = ['Kitna bacha hai?', 'Khane ke baad kya exercise karun?', 'Dinner mein kya khaun?', '2 roti aur ek katori dal', '500 ml paani'];
+const CHIPS = ['How much is left today?', 'What exercise after a meal?', 'What should I eat for dinner?', '2 rotis and a bowl of dal', '500 ml water'];
 
 const shift = (date: string, days: number) => iso(new Date(new Date(`${date}T12:00:00`).getTime() + days * 86400000));
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Suprabhat' : h < 17 ? 'Namaste' : 'Shubh sandhya'; };
+const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
 export default function Aaj() {
   const c = useConversation();
@@ -34,14 +34,14 @@ export default function Aaj() {
 
   return (
     <div className="page aaj">
-      <div className="watermark" aria-hidden="true">बोलो</div>
+      <div className="watermark" aria-hidden="true">bolo</div>
       <header className="page-head">
         <div>
           <div className="datebar">
-            <button className="icon-btn sm" onClick={() => c.setDate(shift(c.date, -1))} aria-label="Pichhla din">{Icon.chevL}</button>
-            <span className="eyebrow">{isToday ? `Aaj · ${dateLabel}` : dateLabel}</span>
-            <button className="icon-btn sm" onClick={() => c.setDate(shift(c.date, 1))} aria-label="Agla din" disabled={isToday}>{Icon.chevR}</button>
-            {!isToday && <button className="link" onClick={() => c.setDate(today())}>Aaj par jaayein</button>}
+            <button className="icon-btn sm" onClick={() => c.setDate(shift(c.date, -1))} aria-label="Previous day">{Icon.chevL}</button>
+            <span className="eyebrow">{isToday ? `Today · ${dateLabel}` : dateLabel}</span>
+            <button className="icon-btn sm" onClick={() => c.setDate(shift(c.date, 1))} aria-label="Next day" disabled={isToday}>{Icon.chevR}</button>
+            {!isToday && <button className="link" onClick={() => c.setDate(today())}>Back to today</button>}
           </div>
           <h1 className="display">{greeting()}!</h1>
         </div>
@@ -50,42 +50,42 @@ export default function Aaj() {
       {!ready ? (
         <section className="hero welcome">
           <div className="hero-copy">
-            <p className="hero-kicker">Namaste! Main aapki Bolo Fit coach hoon</p>
-            <h2 className="hero-title">Bas 4 sawaal, phir aapka roz ka target ready.</h2>
-            <p className="hero-text">Umar, height, weight aur target weight. Bolkar jawab dijiye, calories aur protein main khud nikaal dungi.</p>
+            <p className="hero-kicker">Hi! I'm your Bolo Fit coach</p>
+            <h2 className="hero-title">Answer 4 quick questions and get your daily target.</h2>
+            <p className="hero-text">Your age, height, weight and goal weight. Just say the answers and I'll work out your calories and protein.</p>
             <div className="hero-actions">
-              <button className="btn btn-dark btn-lg" onClick={c.startOnboarding}><span className="btn-mic">🎤</span> Bolkar shuru karein</button>
-              <button className="btn btn-glass btn-lg" onClick={() => go('profile')}>Type karke bharein</button>
+              <button className="btn btn-dark btn-lg" onClick={c.startOnboarding}><span className="btn-mic">🎤</span> Set up by voice</button>
+              <button className="btn btn-glass btn-lg" onClick={() => go('profile')}>Type it instead</button>
             </div>
           </div>
-          <div className="hero-art" aria-hidden="true"><span>4</span><small>sawaal</small></div>
+          <div className="hero-art" aria-hidden="true"><span>4</span><small>questions</small></div>
         </section>
       ) : (
-        <section className="hero" aria-label="Aaj ka hisaab">
+        <section className="hero" aria-label="Today's summary">
           <div className="hero-ring">
-            <Ring value={eaten} max={goal + burned} size={196} stroke={16} color="#2a1800" track="rgba(255,255,255,0.45)"
-              label={`${nf.format(Math.abs(left))} kcal ${left < 0 ? 'zyada' : 'bache'}`}>
+            <Ring value={eaten} max={goal + burned} size={196} stroke={16} color="grad" track="var(--paper-2)"
+              label={`${nf.format(Math.abs(left))} kcal ${left < 0 ? 'over' : 'left'}`}>
               <div>
                 <div className="ring-num num">{nf.format(Math.abs(left))}</div>
-                <div className="ring-sub">kcal {left < 0 ? 'zyada' : 'bache'}</div>
+                <div className="ring-sub">kcal {left < 0 ? 'over' : 'left'}</div>
               </div>
             </Ring>
           </div>
           <div className="hero-copy">
-            <p className="hero-kicker">{left >= 0 ? 'Aaj abhi bhi bacha hai' : 'Aaj target se upar'}</p>
+            <p className="hero-kicker">{left >= 0 ? 'Still left for today' : 'Over today\'s target'}</p>
             <div className="hero-stats">
-              <div><span>Khaya</span><b className="num">{nf.format(eaten)}</b></div>
-              <div><span>Burn</span><b className="num">{nf.format(burned)}</b></div>
+              <div><span>Eaten</span><b className="num">{nf.format(eaten)}</b></div>
+              <div><span>Burned</span><b className="num">{nf.format(burned)}</b></div>
               <div><span>Target</span><b className="num">{nf.format(goal)}</b></div>
             </div>
             <div className="pills">
               <span><i style={{ background: 'var(--mehendi)' }} />{Math.round(d?.totals.protein ?? 0)} / {d?.goals.protein ?? profile.targets?.target_protein ?? 0} g protein</span>
-              <span><i style={{ background: 'var(--neel)' }} />{round1((d?.water_ml ?? 0) / 1000)} / {round1((d?.goals.water ?? 2500) / 1000)} L paani</span>
+              <span><i style={{ background: 'var(--neel)' }} />{round1((d?.water_ml ?? 0) / 1000)} / {round1((d?.goals.water ?? 2500) / 1000)} L water</span>
             </div>
           </div>
           <div className="hero-mic">
             <Orb state={c.vstate} active={c.handsFree} onClick={c.toggleMic} size="xl" disabled={c.caps ? !c.caps.recognition : false} label={status} />
-            <p className="hero-mic-label" aria-live="polite">{c.thinking ? 'Soch rahi hoon…' : c.handsFree ? status : 'Bolo'}</p>
+            <p className="hero-mic-label" aria-live="polite">{c.thinking ? 'Thinking…' : c.handsFree ? status : 'Speak'}</p>
           </div>
         </section>
       )}
@@ -94,14 +94,14 @@ export default function Aaj() {
 
       {ready && (
         <form className="quick-ask" onSubmit={submit}>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder='Ya likhiye: "1 katori rajma chawal" ya "dinner mein kya khaun?"' aria-label="Coach se poochiye ya khana likhiye" maxLength={500} />
-          <button className="btn btn-primary" disabled={!typed.trim()} aria-label="Bhejo">{Icon.send}</button>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder='Or type: "1 bowl rajma chawal" or "what should I eat for dinner?"' aria-label="Ask the coach or log food" maxLength={500} />
+          <button className="btn btn-primary" disabled={!typed.trim()} aria-label="Send">{Icon.send}</button>
         </form>
       )}
 
       {ready && (lastCoach || lastYou) && (
         <section className="card convo-card" aria-live="polite">
-          <div className="card-head"><span className="tag">{Icon.spark} Coach</span><button className="link" onClick={() => go('coach')}>Poori baat {Icon.arrow}</button></div>
+          <div className="card-head"><span className="tag">{Icon.spark} Coach</span><button className="link" onClick={() => go('coach')}>Full chat {Icon.arrow}</button></div>
           {lastYou && <p className="convo-you">“{lastYou.text}”</p>}
           {lastCoach && <p className="convo-coach">{lastCoach.text}</p>}
         </section>
@@ -115,24 +115,24 @@ export default function Aaj() {
 
       {d && (
         <div className="aaj-grid">
-          <section className="card macros" aria-label="Poshan">
-            <h2 className="card-title">Poshan</h2>
+          <section className="card macros" aria-label="Nutrition">
+            <h2 className="card-title">Nutrition</h2>
             <Bar label="Protein" value={d.totals.protein} max={d.goals.protein} color="var(--mehendi)" right={`${Math.round(d.totals.protein)} / ${d.goals.protein} g`} />
             <Bar label="Carbs" value={d.totals.carbs} max={d.goals.carbs} color="var(--kesar)" right={`${Math.round(d.totals.carbs)} / ${d.goals.carbs} g`} />
             <Bar label="Fat" value={d.totals.fat} max={d.goals.fat} color="var(--gulabi)" right={`${Math.round(d.totals.fat)} / ${d.goals.fat} g`} />
-            <Bar label="Paani" value={d.water_ml} max={d.goals.water} color="var(--neel)" right={`${nf.format(d.water_ml)} / ${nf.format(d.goals.water)} ml`} />
+            <Bar label="Water" value={d.water_ml} max={d.goals.water} color="var(--neel)" right={`${nf.format(d.water_ml)} / ${nf.format(d.goals.water)} ml`} />
             <div className="water-add">
               {[250, 500].map((ml) => (
                 <button key={ml} className="btn btn-soft sm" onClick={() => void diaryApi.addWater(c.date, ml).then(c.setDiary)}>{Icon.water} +{ml} ml</button>
               ))}
               {d.water.length > 0 && (
-                <button className="btn btn-ghost sm" onClick={() => void diaryApi.remove(d.water[d.water.length - 1].id).then(c.setDiary)}>Last hatao</button>
+                <button className="btn btn-ghost sm" onClick={() => void diaryApi.remove(d.water[d.water.length - 1].id).then(c.setDiary)}>Undo last</button>
               )}
             </div>
           </section>
 
-          <section className="card thalis-card" aria-label="Aaj ka khana">
-            <h2 className="card-title">Aaj ka khana</h2>
+          <section className="card thalis-card" aria-label="Today's meals">
+            <h2 className="card-title">Today's meals</h2>
             <div className="thalis">
               {ORDER.map((m) => {
                 const kcal = Math.round(d.meals[m].reduce((s, e) => s + e.kcal, 0));
@@ -156,7 +156,7 @@ export default function Aaj() {
                     <h3>{MEAL_LABEL[m]}</h3>
                     <span className="num muted">{kcal ? `${kcal} kcal` : ''}</span>
                   </header>
-                  {items.length === 0 && <p className="empty-line">Abhi kuch nahi. Boliye: “{m === 'dinner' ? 'dinner mein khichdi' : m === 'snacks' ? 'ek samosa aur chai' : '2 roti aur sabzi'}”</p>}
+                  {items.length === 0 && <p className="empty-line">Nothing yet. Try saying “{m === 'dinner' ? 'khichdi for dinner' : m === 'snacks' ? 'a samosa and chai' : '2 rotis and sabzi'}”</p>}
                   {items.map((e) => (
                     <div className="line" key={e.id}>
                       <div>
@@ -165,7 +165,7 @@ export default function Aaj() {
                       </div>
                       <div className="line-end">
                         <span className="num">{Math.round(e.kcal)}</span>
-                        <button className="icon-btn sm" aria-label={`${e.name} hatao`} onClick={() => void diaryApi.remove(e.id).then(c.setDiary)}>{Icon.close}</button>
+                        <button className="icon-btn sm" aria-label={`Remove ${e.name}`} onClick={() => void diaryApi.remove(e.id).then(c.setDiary)}>{Icon.close}</button>
                       </div>
                     </div>
                   ))}
@@ -174,7 +174,7 @@ export default function Aaj() {
             })}
             <article className="card meal">
               <header className="meal-head"><h3>Exercise</h3><span className="num muted">{burned ? `−${burned} kcal` : ''}</span></header>
-              {d.exercise.length === 0 && <p className="empty-line">Boliye “30 minute walk kiya”, ya Workout tab mein camera ke saath kariye.</p>}
+              {d.exercise.length === 0 && <p className="empty-line">Say “I walked for 30 minutes”, or work out with the camera in the Workout tab.</p>}
               {d.exercise.map((x) => (
                 <div className="line" key={x.id}>
                   <div>
@@ -183,7 +183,7 @@ export default function Aaj() {
                   </div>
                   <div className="line-end">
                     {x.kcal ? <span className="num ok">−{x.kcal}</span> : null}
-                    <button className="icon-btn sm" aria-label={`${x.name} hatao`} onClick={() => void diaryApi.remove(x.id).then(c.setDiary)}>{Icon.close}</button>
+                    <button className="icon-btn sm" aria-label={`Remove ${x.name}`} onClick={() => void diaryApi.remove(x.id).then(c.setDiary)}>{Icon.close}</button>
                   </div>
                 </div>
               ))}
@@ -192,13 +192,13 @@ export default function Aaj() {
 
           <section className="card workout-card">
             <span className="tag light">{Icon.camera} Camera workout</span>
-            <h3>Ghar pe 10 minute, coach saath mein</h3>
-            <p>Squats, push-ups, lunges, plank. Camera reps ginega aur form theek karega. Calories diary mein apne aap judengi.</p>
-            <button className="btn btn-light" onClick={() => go('workout')}>Workout shuru karein {Icon.arrow}</button>
+            <h3>10 minutes at home, with your coach</h3>
+            <p>Squats, push-ups, lunges and plank. The camera counts your reps and fixes your form, and the calories go into your diary automatically.</p>
+            <button className="btn btn-light" onClick={() => go('workout')}>Start a workout {Icon.arrow}</button>
           </section>
         </div>
       )}
-      <p className="disclaimer">Sirf diet aur fitness salah, medical salah nahi. Calorie values andaaze hain.</p>
+      <p className="disclaimer">Diet and fitness guidance only, not medical advice. Calorie values are estimates.</p>
     </div>
   );
 }

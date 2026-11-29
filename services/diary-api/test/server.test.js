@@ -64,3 +64,11 @@ test('food search finds hindi alias', async () => {
   const hits = await (await fetch(`${base}/foods?q=doodh`)).json();
   assert.equal(hits[0].id, 'milk');
 });
+
+test('clearing a day empties only that day', async () => {
+  await post('/commit', { date: '2026-11-20', parsed: { intent: 'log_water', ml: 300 } });
+  await post('/commit', { date: '2026-11-21', parsed: { intent: 'log_water', ml: 400 } });
+  const d = await (await fetch(`${base}/day/2026-11-21`, { method: 'DELETE' })).json();
+  assert.equal(d.water_ml, 0);
+  assert.equal((await (await fetch(`${base}/diary?date=2026-11-20`)).json()).water_ml, 300);
+});

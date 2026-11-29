@@ -1,54 +1,86 @@
 import { useEffect, useState } from 'react';
 import { api } from '../diary/api';
+import { useProfile } from '../shared/profile';
 import { voice } from '../voice';
 
+// Hinglish samples are unchanged from before; English has its own.
 const SAMPLE_HI = 'नमस्ते! मैं आपकी बोलो फिट कोच हूँ। आज आपने दो रोटी और एक कटोरी दाल खाई, कुल तीन सौ चालीस कैलोरी।';
 const SAMPLE_MIX = 'Namaste! Main aapki Bolo Fit coach hoon. Aaj aapne do roti aur ek katori dal khayi, total 340 calories.';
-const SPEEDS = [['1', 'Normal'], ['1.2', 'Thoda tez'], ['1.4', 'Tez']] as const;
+const SAMPLE_EN = "Hi! I'm your Bolo Fit coach. Today you had two rotis and a bowl of dal, 340 calories in total.";
+const SPEEDS = [['1', 'Normal'], ['1.2', 'A bit faster'], ['1.4', 'Fast']] as const;
+/** Each coach language starts with Ritu. */
+const DEFAULT_VOICE = { en: 'ritu_en_medical', hi: 'ritu_hi_conversation' } as const;
 
-// Choose the Sarvam voice, speed and how numbers are read. Each change plays a short sample.
+type VoiceOption = { id: string; label: string; description: string; lang?: 'en' | 'hi' };
+
+// Choose the Sarvam voice, speed and (Hinglish only) how numbers are read, for the current coach language.
+// Each change plays a short sample.
 export default function VoicePicker() {
-  const [voices, setVoices] = useState<{ id: string; label: string; description: string }[]>([]);
+  const lang = useProfile().lang;
+  const [all, setAll] = useState<VoiceOption[]>([]);
   const [speaker, setSpeaker] = useState('');
   const [pace, setPace] = useState(String(voice.getPace()));
   const [numbers, setNumbers] = useState(voice.getNumbers());
+  const [engine, setEngine] = useState(voice.getEngine());
+  const voices = all.filter((v) => (v.lang ?? 'hi') === lang);
 
+  useEffect(() => { api.voices().then((r) => setAll(r.voices as VoiceOption[])).catch(() => setAll([])); }, []);
+
+  // Pick up the saved voice for this language, or Ritu.
   useEffect(() => {
-    api.voices().then((r) => {
-      setVoices(r.voices);
-      const cur = voice.getSpeaker() || r.default || r.voices[0]?.id || '';
-      setSpeaker(cur);
-      if (!voice.getSpeaker() && cur) voice.setSpeaker(cur);
-    }).catch(() => setVoices([]));
-  }, []);
+    if (!voices.length) return;
+    const saved = voice.getSpeaker(lang);
+    const cur = voices.some((v) => v.id === saved) ? saved : voices.find((v) => v.id === DEFAULT_VOICE[lang])?.id ?? voices[0].id;
+    setSpeaker(cur);
+    if (cur !== saved) voice.setSpeaker(cur, lang);
+  }, [lang, all]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const preview = (id = speaker) => { voice.stopSpeaking(); void voice.say(id.includes('enhi') ? SAMPLE_MIX : SAMPLE_HI); };
+  const preview = (id = speaker) => {
+    voice.stopSpeaking();
+    void voice.say(lang === 'en' ? SAMPLE_EN : id.includes('enhi') ? SAMPLE_MIX : SAMPLE_HI);
+  };
 
-  if (!voices.length) return <p className="muted">Awaazein load ho rahi hain…</p>;
+  if (!voices.length) return <p className="muted">Loading voices…</p>;
   return (
     <div className="voicepick">
       <label className="field">
-        <span>Awaaz</span>
-        <select value={speaker} onChange={(e) => { setSpeaker(e.target.value); voice.setSpeaker(e.target.value); preview(e.target.value); }}>
+        <span>{lang === 'en' ? 'English voice' : 'Hinglish voice'}</span>
+        <select value={speaker} onChange={(e) => { setSpeaker(e.target.value); voice.setSpeaker(e.target.value, lang); preview(e.target.value); }}>
           {voices.map((v) => <option key={v.id} value={v.id}>{v.label} · {v.description}</option>)}
         </select>
       </label>
+      {voice.hasBrowserRecognition() && (
+        <div className="field">
+          <span>Listening</span>
+          <div className="seg" role="group" aria-label="Listening">
+            <button className={engine === 'browser' ? 'on' : ''} onClick={() => { setEngine('browser'); voice.setEngine('browser'); }}>Browser (fastest)</button>
+            <button className={engine === 'sarvam' ? 'on' : ''} onClick={() => { setEngine('sarvam'); voice.setEngine('sarvam'); }}>Sarvam</button>
+          </div>
+          <p className="muted small" style={{ margin: 0 }}>
+            {engine === 'browser'
+              ? 'Chrome turns your speech into text while you talk, so replies start sooner.'
+              : 'Sarvam is better with mixed Hindi and English, and adds about a second after you stop talking.'}
+          </p>
+        </div>
+      )}
       <div className="field">
-        <span>Raftaar</span>
-        <div className="seg" role="group" aria-label="Raftaar">
+        <span>Voice speed</span>
+        <div className="seg" role="group" aria-label="Speed">
           {SPEEDS.map(([v, l]) => (
             <button key={v} className={pace === v ? 'on' : ''} onClick={() => { setPace(v); voice.setPace(Number(v)); preview(); }}>{l}</button>
           ))}
         </div>
       </div>
-      <div className="field">
-        <span>Number kaise bole</span>
-        <div className="seg" role="group" aria-label="Number">
-          <button className={numbers === 'en' ? 'on' : ''} onClick={() => { setNumbers('en'); voice.setNumbers('en'); preview(); }}>English (ninety)</button>
-          <button className={numbers === 'hi' ? 'on' : ''} onClick={() => { setNumbers('hi'); voice.setNumbers('hi'); preview(); }}>Hindi (nabbe)</button>
+      {lang === 'hi' && (
+        <div className="field">
+          <span>How numbers are read</span>
+          <div className="seg" role="group" aria-label="Numbers">
+            <button className={numbers === 'en' ? 'on' : ''} onClick={() => { setNumbers('en'); voice.setNumbers('en'); preview(); }}>English (ninety)</button>
+            <button className={numbers === 'hi' ? 'on' : ''} onClick={() => { setNumbers('hi'); voice.setNumbers('hi'); preview(); }}>Hindi (nabbe)</button>
+          </div>
         </div>
-      </div>
-      <button className="btn btn-soft sm" onClick={() => preview()}>▶ Sunkar dekhein</button>
+      )}
+      <button className="btn btn-soft sm" onClick={() => preview()}>▶ Play a sample</button>
     </div>
   );
 }

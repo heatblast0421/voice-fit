@@ -6,15 +6,15 @@ import { Icon, nf } from '../ui/kit';
 import VoicePicker from './VoicePicker';
 
 const LABEL: Record<Field, { label: string; unit: string; min: number; max: number; step: number }> = {
-  age: { label: 'Umar', unit: 'saal', min: 10, max: 100, step: 1 },
+  age: { label: 'Age', unit: 'years', min: 10, max: 100, step: 1 },
   height_cm: { label: 'Height', unit: 'cm', min: 100, max: 230, step: 1 },
-  weight_kg: { label: 'Weight abhi', unit: 'kg', min: 25, max: 250, step: 0.1 },
-  goal_weight_kg: { label: 'Target weight', unit: 'kg', min: 25, max: 250, step: 0.1 },
+  weight_kg: { label: 'Current weight', unit: 'kg', min: 25, max: 250, step: 0.1 },
+  goal_weight_kg: { label: 'Goal weight', unit: 'kg', min: 25, max: 250, step: 0.1 },
 };
 const NOTE_TEXT: Record<string, string> = {
-  goal_below_healthy_bmi: 'Target weight healthy BMI se kam tha, isliye healthy minimum rakha hai.',
-  no_deficit_safety: 'Safety ke liye calorie deficit nahi rakha (umar, pregnancy ya BMI). Doctor se salah lein.',
-  raised_to_floor: 'Target ko safe minimum tak rakha gaya hai.',
+  goal_below_healthy_bmi: 'Your goal weight was below a healthy BMI, so the goal is set to the healthy minimum.',
+  no_deficit_safety: 'No calorie deficit is set, for safety (age, pregnancy or BMI). Please check with a doctor.',
+  raised_to_floor: 'Your target is raised to the safe minimum.',
 };
 
 interface Status { coach?: { llm: boolean; model: string | null }; diary?: { sarvam: boolean; llm: boolean }; workout?: { llm: boolean; sarvam: boolean } }
@@ -40,54 +40,54 @@ export default function Profile() {
     e.preventDefault();
     const vals = Object.fromEntries(FIELDS.map((f) => [f, Number(form[f])])) as Record<Field, number>;
     const bad = FIELDS.find((f) => !(vals[f] >= LABEL[f].min && vals[f] <= LABEL[f].max));
-    if (bad) { setMsg(`${LABEL[bad].label} ${LABEL[bad].min} se ${LABEL[bad].max} ${LABEL[bad].unit} ke beech daaliye.`); return; }
+    if (bad) { setMsg(`Enter a ${LABEL[bad].label.toLowerCase()} between ${LABEL[bad].min} and ${LABEL[bad].max} ${LABEL[bad].unit}.`); return; }
     setSaving(true); setMsg('');
     try {
       const r = await coachApi.targets(vals);
       setProfile(vals);
-      if (r.complete) { await c.applyTargets(r, vals.weight_kg); setMsg('Target update ho gaya, diary mein bhi.'); }
-    } catch { setMsg('Server tak nahi pahunch paye. Thodi der mein dobara koshish karein.'); }
+      if (r.complete) { await c.applyTargets(r, vals.weight_kg); setMsg('Target updated, in your diary too.'); }
+    } catch { setMsg("Can't reach the server. Try again in a moment."); }
     setSaving(false);
   }
 
   const goalLine = t && ({
-    lose: `${p.weight_kg} se ${t.goal_weight_kg} kg, lagbhag ${t.weeks_to_goal} hafte`,
-    gain: `${p.weight_kg} se ${t.goal_weight_kg} kg, lagbhag ${t.weeks_to_goal} hafte`,
-    maintain: 'Abhi ka weight maintain karna',
+    lose: `${p.weight_kg} to ${t.goal_weight_kg} kg in about ${t.weeks_to_goal} weeks`,
+    gain: `${p.weight_kg} to ${t.goal_weight_kg} kg in about ${t.weeks_to_goal} weeks`,
+    maintain: 'Maintain your current weight',
   }[t.mode]);
 
   return (
     <div className="page profile">
       <header className="page-head">
-        <span className="eyebrow">Aapki details aur settings</span>
+        <span className="eyebrow">Your details and settings</span>
         <h1 className="display">Profile</h1>
       </header>
 
       <div className="profile-grid">
-        <section className="hero targets" aria-label="Roz ka target">
+        <section className="hero targets" aria-label="Daily target">
           {t ? (
             <>
-              <p className="hero-kicker">Roz ka target</p>
+              <p className="hero-kicker">Daily target</p>
               <div className="targets-num"><span className="num">{nf.format(t.target_kcal)}</span><small>kcal</small></div>
               <div className="pills">
                 <span><i style={{ background: 'var(--mehendi)' }} />{t.target_protein} g protein</span>
-                <span><i style={{ background: '#2a1800' }} />{goalLine}</span>
+                <span><i style={{ background: 'var(--violet)' }} />{goalLine}</span>
               </div>
               {t.notes.map((n) => NOTE_TEXT[n] && <p key={n} className="targets-note">{NOTE_TEXT[n]}</p>)}
-              <p className="targets-meta">BMR {nf.format(t.bmr)} · Maintenance {nf.format(t.tdee)} kcal · BMI {t.bmi}<br />Mifflin-St Jeor formula, deficit max 500 kcal/din, safe minimum ke saath.</p>
+              <p className="targets-meta">BMR {nf.format(t.bmr)} · Maintenance {nf.format(t.tdee)} kcal · BMI {t.bmi}<br />Mifflin-St Jeor formula, a deficit of at most 500 kcal a day, never below a safe minimum.</p>
             </>
           ) : (
             <>
-              <p className="hero-kicker">Target abhi set nahi hai</p>
-              <h2 className="hero-title">4 sawaal ka jawab dijiye</h2>
-              <p className="hero-text">Neeche bhariye, ya bolkar setup karein.</p>
+              <p className="hero-kicker">No target set yet</p>
+              <h2 className="hero-title">Answer 4 quick questions</h2>
+              <p className="hero-text">Fill them in below, or set up by voice.</p>
             </>
           )}
-          <button className="btn btn-dark" onClick={c.startOnboarding}><span className="btn-mic">🎤</span> Voice se {t ? 'dobara ' : ''}setup</button>
+          <button className="btn btn-dark" onClick={c.startOnboarding}><span className="btn-mic">🎤</span> {t ? 'Redo setup by voice' : 'Set up by voice'}</button>
         </section>
 
         <section className="card">
-          <h2 className="card-title">Aapki details</h2>
+          <h2 className="card-title">Your details</h2>
           <form className="fields" onSubmit={save}>
             {FIELDS.map((f) => (
               <label key={f} className="field">
@@ -100,32 +100,36 @@ export default function Profile() {
               </label>
             ))}
             <div className="fields-foot">
-              <button className="btn btn-primary" disabled={saving}>{saving ? 'Calculate ho raha hai…' : 'Target calculate karein'}</button>
+              <button className="btn btn-primary" disabled={saving}>{saving ? 'Calculating…' : 'Calculate target'}</button>
               {msg && <p className="muted" role="status">{msg}</p>}
             </div>
           </form>
         </section>
 
         <section className="card">
-          <h2 className="card-title">Coach ki bhasha</h2>
-          <div className="seg" role="group" aria-label="Bhasha">
-            <button className={p.lang === 'hi' ? 'on' : ''} onClick={() => setProfile({ lang: 'hi' })}>हिंदी / Hinglish</button>
-            <button className={p.lang === 'en' ? 'on' : ''} onClick={() => setProfile({ lang: 'en' })}>English</button>
+          <h2 className="card-title">Coach language</h2>
+          <div className="seg" role="group" aria-label="Coach language">
+            <button className={p.lang === 'en' ? 'on' : ''} onClick={() => setProfile({ lang: 'en', langChosen: true })}>English</button>
+            <button className={p.lang === 'hi' ? 'on' : ''} onClick={() => setProfile({ lang: 'hi', langChosen: true })}>Hinglish</button>
           </div>
-          <p className="muted small">Aap jis bhasha mein bolenge, coach usi mein jawab degi. Ye setup ke sawaalon ki bhasha hai.</p>
+          <p className="muted small">
+            {p.lang === 'en'
+              ? 'You talk to the coach and log food in English. The coach listens and replies in English, with an English voice.'
+              : 'You talk to the coach and log food in Hinglish. The coach listens and replies in Hinglish, with a Hinglish voice.'}
+          </p>
         </section>
 
         <section className="card">
-          <h2 className="card-title">Awaaz</h2>
-          {c.caps?.sarvam ? <VoicePicker /> : <p className="muted">Sarvam key set nahi hai, isliye browser ki awaaz chal rahi hai.</p>}
+          <h2 className="card-title">Coach voice</h2>
+          {c.caps?.sarvam ? <VoicePicker /> : <p className="muted">No Sarvam key is set, so the browser's own voice is used.</p>}
         </section>
 
         <section className="card">
-          <h2 className="card-title">Coach ko yaad hai</h2>
-          {c.notes.length === 0 && <p className="muted">Boliye “main vegetarian hoon, anda nahi khata” aur coach yaad rakhegi. Sujhaav isi hisaab se aayenge.</p>}
+          <h2 className="card-title">What the coach remembers</h2>
+          {c.notes.length === 0 && <p className="muted">Say “I'm vegetarian and don't eat eggs” and the coach will remember it. Suggestions will follow it.</p>}
           <div className="notes">
             {c.notes.map((n, i) => (
-              <span className="note" key={`${n}-${i}`}>{n}<button onClick={() => void c.removeNote(i)} aria-label={`Bhool jao: ${n}`}>{Icon.close}</button></span>
+              <span className="note" key={`${n}-${i}`}>{n}<button onClick={() => void c.removeNote(i)} aria-label={`Forget: ${n}`}>{Icon.close}</button></span>
             ))}
           </div>
         </section>
@@ -138,7 +142,7 @@ export default function Profile() {
             <li><span className={`dot ${status.diary?.sarvam ? 'on' : ''}`} />Sarvam voice {status.diary?.sarvam ? 'on' : '— browser voice'}</li>
             <li><span className={`dot ${status.workout?.llm ? 'on' : ''}`} />Workout planner {status.workout?.llm ? 'AI' : '— offline planner'}</li>
           </ul>
-          <p className="muted small">Sirf diet aur fitness salah, medical salah nahi. Allergy ke liye label zaroor padhiye.</p>
+          <p className="muted small">Diet and fitness guidance only, not medical advice. If you have allergies, always read the label.</p>
         </section>
       </div>
     </div>

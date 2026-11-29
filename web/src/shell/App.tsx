@@ -1,20 +1,27 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { ConversationProvider, useConversation } from '../engine/conversation';
+import { ConversationProvider, today, useConversation } from '../engine/conversation';
+import { api as diaryApi } from '../diary/api';
 import { Icon } from '../ui/kit';
 import Aaj from '../screens/Aaj';
 import Coach from '../screens/Coach';
 import Profile from '../screens/Profile';
 import ConfirmSheet from '../screens/ConfirmSheet';
 import Onboarding from '../screens/Onboarding';
+import { useDemoProfile } from '../shared/demo';
 
 // The camera workout pulls in MediaPipe (big): load it only when the Workout tab opens.
 const Workout = lazy(() => import('../screens/WorkoutScreen'));
+const Analytics = lazy(() => import('../screens/Analytics'));
 
-export type Tab = 'aaj' | 'coach' | 'workout' | 'profile';
+/** Testing switch: show the profile setup every time the app loads. Set to false before launch. */
+const SETUP_ON_EVERY_LOAD = true;
+
+export type Tab = 'aaj' | 'coach' | 'workout' | 'analytics' | 'profile';
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'aaj', label: 'Aaj', icon: Icon.home },
+  { id: 'aaj', label: 'Today', icon: Icon.home },
   { id: 'coach', label: 'Coach', icon: Icon.coach },
   { id: 'workout', label: 'Workout', icon: Icon.workout },
+  { id: 'analytics', label: 'Analytics', icon: Icon.chart },
   { id: 'profile', label: 'Profile', icon: Icon.me },
 ];
 
@@ -29,7 +36,15 @@ export function go(tab: Tab) {
 
 function Shell() {
   const [tab, setTab] = useState<Tab>(tabFromHash);
-  const { stopAll, onboard } = useConversation();
+  const { stopAll, onboard, openSetup, setDiary } = useConversation();
+  useDemoProfile();
+  // TESTING: open setup on every page load (language first).
+  // Each load also starts today empty (past days and Analytics keep the sample history) with a fresh chat.
+  useEffect(() => {
+    if (!SETUP_ON_EVERY_LOAD) return;
+    openSetup();
+    void diaryApi.clearDay(today()).then(setDiary).catch(() => { /* diary offline */ });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const on = () => setTab(tabFromHash());
@@ -56,14 +71,19 @@ function Shell() {
             {t.icon}<span>{t.label}</span>
           </a>
         ))}
-        <p className="nav-foot">Hindi · Hinglish · English<br />Not medical advice</p>
+        <p className="nav-foot">English · Hinglish<br />Not medical advice</p>
       </nav>
       <main id="main" className="main" tabIndex={-1}>
         {tab === 'aaj' && <Aaj />}
         {tab === 'coach' && <Coach />}
         {tab === 'workout' && (
-          <Suspense fallback={<div className="loading">Camera coach load ho raha hai…</div>}>
+          <Suspense fallback={<div className="loading">Loading the camera coach…</div>}>
             <Workout />
+          </Suspense>
+        )}
+        {tab === 'analytics' && (
+          <Suspense fallback={<div className="loading">Loading your progress…</div>}>
+            <Analytics />
           </Suspense>
         )}
         {tab === 'profile' && <Profile />}
@@ -76,7 +96,7 @@ function Shell() {
 
 export default function App() {
   return (
-    <ConversationProvider>
+    <ConversationProvider fresh={SETUP_ON_EVERY_LOAD}>
       <Shell />
     </ConversationProvider>
   );

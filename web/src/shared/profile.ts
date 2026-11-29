@@ -21,17 +21,22 @@ export interface Profile {
   weight_kg?: number;
   goal_weight_kg?: number;
   targets?: Targets | null;
+  /** Coach language: 'en' = English (default), 'hi' = Hinglish. */
   lang: 'hi' | 'en';
+  /** True once the user picked the language themselves (older saves defaulted to Hinglish without asking). */
+  langChosen?: boolean;
 }
 
 const KEY = 'bolofit.profile.v2';
-const DEFAULT: Profile = { lang: 'hi' };
+const DEFAULT: Profile = { lang: 'en' };
 const listeners = new Set<() => void>();
 
 function read(): Profile {
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...DEFAULT, ...JSON.parse(raw) } : DEFAULT;
+    if (!raw) return DEFAULT;
+    const saved = { ...DEFAULT, ...JSON.parse(raw) } as Profile;
+    return saved.langChosen ? saved : { ...saved, lang: 'en' }; // English first unless the user chose Hinglish
   } catch {
     return DEFAULT;
   }
@@ -50,7 +55,7 @@ export function setProfile(patch: Partial<Profile>) {
 }
 
 export function resetProfile() {
-  current = { lang: current.lang };
+  current = { lang: current.lang, langChosen: current.langChosen };
   try { localStorage.setItem(KEY, JSON.stringify(current)); } catch { /* ignore */ }
   listeners.forEach((l) => l());
 }

@@ -12,23 +12,23 @@ export default function ChatHistory({ currentId, onClose }: { currentId: number;
   const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
   return (
-    <section className="card history" aria-label="Purani baatein">
+    <section className="card history" aria-label="Past chats">
       <header className="card-head">
-        <h2 className="card-title">{open ? when(open.startedAt) : 'Purani baatein'}</h2>
-        <button className="btn btn-ghost sm" onClick={() => (open ? setOpen(null) : onClose())}>{open ? 'Wapas' : 'Band karein'}</button>
+        <h2 className="card-title">{open ? when(open.startedAt) : 'Past chats'}</h2>
+        <button className="btn btn-ghost sm" onClick={() => (open ? setOpen(null) : onClose())}>{open ? 'Back' : 'Close'}</button>
       </header>
-      {!open && chats === null && <p className="muted">Load ho raha hai…</p>}
-      {!open && chats?.length === 0 && <p className="muted">Abhi koi purani baat nahi.</p>}
+      {!open && chats === null && <p className="muted">Loading…</p>}
+      {!open && chats?.length === 0 && <p className="muted">No past chats yet.</p>}
       {!open && chats && chats.length > 0 && (
         <ul className="history-list">
           {chats.map((ch) => (
             <li key={ch.id}>
               <button className="history-item" onClick={() => void api.chat(ch.id).then(setOpen)}>
-                <span className="history-title">{ch.title || 'Nayi baat'}{ch.id === currentId && <em> · abhi</em>}</span>
+                <span className="history-title">{ch.title || 'New chat'}{ch.id === currentId && <em> · current</em>}</span>
                 <span className="muted">{when(ch.startedAt)} · {ch.count} messages</span>
               </button>
               {ch.id !== currentId && (
-                <button className="icon-btn sm" aria-label="Ye baat delete karein" onClick={() => void api.deleteChat(ch.id).then((r) => setChats(r.chats))}>{Icon.trash}</button>
+                <button className="icon-btn sm" aria-label="Delete this chat" onClick={() => void api.deleteChat(ch.id).then((r) => setChats(r.chats))}>{Icon.trash}</button>
               )}
             </li>
           ))}

@@ -11,6 +11,17 @@ export type CueId =
   | 'go' | 'good' | 'set_done' | 'rest_30' | 'next_exercise'
   | 'step_back' | 'turn_side' | 'shallow' | 'back_straight';
 
+const CUE_TEXT_EN: Record<string, string> = {
+  go: "Let's begin",
+  good: 'Great job',
+  set_done: 'Set complete',
+  rest_30: 'Rest for thirty seconds',
+  next_exercise: 'Next exercise',
+  step_back: 'Step back a little',
+  turn_side: 'Turn sideways',
+  shallow: 'Go a little lower',
+  back_straight: 'Keep your back straight',
+};
 const CUE_TEXT: Record<string, string> = {
   go: 'Chalo shuru karte hain',
   good: 'Bahut badhiya',
@@ -39,15 +50,19 @@ export type VoiceState = 'idle' | 'listening' | 'speaking';
 const Recognition: any = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 const SPEECH_PEAK = 18; // mic level (0-128) that counts as speaking
 const MIN_LOUD_FRAMES = 2; // about 0.2 s above that level; less is a click or a cough, not a word like "haan"
-const END_SILENCE_MS = 1200;
+const END_SILENCE_MS = 800; // was 1.2 s: most of the felt lag was this wait
 const NO_SPEECH_MS = 6000;
 const MAX_RECORD_MS = 12000;
 
 const GOOD_VOICE = /google|lekha|kajal|neerja|swara|rishi|veena|aditi|raveena/i;
 
-const SPEAKER_KEY = 'bolo.sarvamSpeaker';
+const SPEAKER_KEY = 'bolo.sarvamSpeaker'; // Hinglish voice (kept from before)
+const SPEAKER_KEY_EN = 'bolo.sarvamSpeaker.en'; // English voice
 const PACE_KEY = 'bolo.sarvamPace';
 const NUMBERS_KEY = 'bolo.numbers';
+const ENGINE_KEY = 'bolo.listenEngine';
+export type ListenEngine = 'browser' | 'sarvam';
+const MIC_IDLE_MS = 20000; // keep the mic open this long between turns, so the first word is never cut off
 const MAX_CLIPS = 4; // a long reply is cut into at most this many sentences-groups, made in parallel
 const START_TIMEOUT_MS = 1500;
 // On-device voices first: a remote one (like "Google हिन्दी") needs its server and fails silently without it.
@@ -91,7 +106,15 @@ class VoiceImpl implements Voice {
   private wantListening = false;
   private speaking = false;
   private lastSpokeAt = 0;
-  private speaker = ''; // chosen Sarvam voice id; empty = the server's default
+  private speaker = ''; // chosen Hinglish Sarvam voice id; empty = the server's default
+  private speakerEn = ''; // chosen English Sarvam voice id
+  private lang: 'en' | 'hi' = 'en'; // coach language: English (default) or Hinglish
+  // Who turns speech into text: the browser (streams while you talk, fastest; default) or Sarvam (better
+  // Hinglish and works in Safari/Firefox). Benchmarked: Sarvam itself answers in ~0.3 s; the felt lag came
+  // from waiting for silence and reopening the mic each turn.
+  private engine: ListenEngine = 'browser';
+  private micStream: MediaStream | null = null;
+  private micTimer: ReturnType<typeof setTimeout> | undefined;
   private numbers: NumberStyle = 'en'; // how numbers are spoken: English words (Hinglish habit) or Hindi
   private pace = 1.2; // Sarvam speaking speed; 1 is Sarvam's default and sounded slow
   private audio: HTMLAudioElement | null = null; // the clip playing now
@@ -111,8 +134,10 @@ class VoiceImpl implements Voice {
     if ('speechSynthesis' in window) speechSynthesis.getVoices(); // Chrome loads its voice list lazily
     try {
       this.speaker = localStorage.getItem(SPEAKER_KEY) ?? '';
+      this.speakerEn = localStorage.getItem(SPEAKER_KEY_EN) ?? '';
       this.pace = Number(localStorage.getItem(PACE_KEY)) || this.pace;
       if (localStorage.getItem(NUMBERS_KEY) === 'hi') this.numbers = 'hi';
+      if (localStorage.getItem(ENGINE_KEY) === 'sarvam') this.engine = 'sarvam';
     } catch { /* storage blocked: use the defaults */ }
     try {
       this.sarvam = Boolean((await (await fetch('/api/diary/status')).json()).sarvam);
@@ -122,6 +147,13 @@ class VoiceImpl implements Voice {
     return { sarvam: this.sarvam, recognition: Boolean(Recognition) || this.sarvam };
   }
 
+  getEngine(): ListenEngine { return this.engine; }
+  setEngine(e: ListenEngine) {
+    this.engine = e;
+    try { localStorage.setItem(ENGINE_KEY, e); } catch { /* storage blocked: lasts until reload */ }
+  }
+  /** Whether this browser has its own speech recognition (Chrome, Edge). */
+  hasBrowserRecognition() { return Boolean(Recognition); }
   getNumbers() { return this.numbers; }
   setNumbers(n: NumberStyle) {
     this.numbers = n;
@@ -132,10 +164,14 @@ class VoiceImpl implements Voice {
     this.pace = p;
     try { localStorage.setItem(PACE_KEY, String(p)); } catch { /* storage blocked: lasts until reload */ }
   }
-  getSpeaker() { return this.speaker; }
-  setSpeaker(id: string) {
-    this.speaker = id;
-    try { localStorage.setItem(SPEAKER_KEY, id); } catch { /* storage blocked: lasts until reload */ }
+  /** English: listen in en-IN and speak with the English voice. Hinglish: unchanged (hi-IN, Hinglish voice). */
+  getLang() { return this.lang; }
+  setLang(l: 'en' | 'hi') { this.lang = l; }
+  /** The chosen voice for a coach language (default: the current one). */
+  getSpeaker(l: 'en' | 'hi' = this.lang) { return l === 'en' ? this.speakerEn : this.speaker; }
+  setSpeaker(id: string, l: 'en' | 'hi' = this.lang) {
+    if (l === 'en') this.speakerEn = id; else this.speaker = id;
+    try { localStorage.setItem(l === 'en' ? SPEAKER_KEY_EN : SPEAKER_KEY, id); } catch { /* storage blocked: lasts until reload */ }
   }
   /** True only with a real Hindi voice (Sarvam). Device voices commonly skip Devanagari, so callers speak romanized text. */
   speaksHindi() { return this.sarvam; }
@@ -176,7 +212,8 @@ class VoiceImpl implements Voice {
     this.listenStart = Date.now();
     this.wantListening = true;
     this.emit();
-    if (this.sarvam && mode === 'conversation') void this.recordForSarvam();
+    const useSarvam = this.sarvam && mode === 'conversation' && (this.engine === 'sarvam' || !Recognition);
+    if (useSarvam) void this.recordForSarvam();
     else this.startRecognition();
   }
 
@@ -184,7 +221,22 @@ class VoiceImpl implements Voice {
     this.wantListening = false;
     try { this.rec?.stop(); } catch { /* already stopped */ }
     if (this.recorder?.state === 'recording') this.recorder.stop();
+    this.releaseMic();
     this.emit();
+  }
+
+  /** One microphone stream reused across turns (opening it takes a moment and clipped the first word). */
+  private async getMic(): Promise<MediaStream> {
+    clearTimeout(this.micTimer);
+    if (this.micStream?.active) return this.micStream;
+    this.micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    return this.micStream;
+  }
+
+  private releaseMic() {
+    clearTimeout(this.micTimer);
+    this.micStream?.getTracks().forEach((t) => t.stop());
+    this.micStream = null;
   }
 
   private startRecognition() {
@@ -195,7 +247,7 @@ class VoiceImpl implements Voice {
       return;
     }
     const rec = new Recognition();
-    rec.lang = 'hi-IN'; // understands Hindi, and English words said in Hindi speech
+    rec.lang = this.lang === 'en' ? 'en-IN' : 'hi-IN'; // Hinglish: hi-IN understands Hindi and English words in Hindi speech
     rec.continuous = this.mode === 'command';
     rec.interimResults = false;
     let gotResult = false;
@@ -232,7 +284,7 @@ class VoiceImpl implements Voice {
    */
   private async recordForSarvam() {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await this.getMic();
       const chunks: Blob[] = [];
       const recorder = new MediaRecorder(stream);
       this.recorder = recorder;
@@ -260,7 +312,7 @@ class VoiceImpl implements Voice {
 
       recorder.onstop = async () => {
         clearInterval(watch);
-        stream.getTracks().forEach((t) => t.stop());
+        this.micTimer = setTimeout(() => this.releaseMic(), MIC_IDLE_MS); // closed if nobody speaks again soon
         void ctx.close();
         this.wantListening = false;
         this.emit();
@@ -268,7 +320,7 @@ class VoiceImpl implements Voice {
         if (loud < MIN_LOUD_FRAMES) { this.endedCb(); return; }
         try {
           const wav = await blobToWav(new Blob(chunks, { type: recorder.mimeType }));
-          const r = await fetch('/api/diary/stt', { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
+          const r = await fetch(`/api/diary/stt?lang=${this.lang}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav });
           const body = await r.json();
           if (!r.ok) throw new Error(body.error ?? 'stt failed');
           this.heard(body.text ?? '');
@@ -293,7 +345,7 @@ class VoiceImpl implements Voice {
     let started = false;
     const begin = () => { if (!started) { started = true; onStart?.(); } };
     try {
-      const spoken = speakable(text, this.numbers); // what is said can differ from what is shown
+      const spoken = speakable(text, this.lang === 'en' ? 'en' : this.numbers); // what is said can differ from what is shown
       const done = this.sarvam && (await this.speakWithSarvam(spoken, gen, begin));
       if (!done && gen === this.speakGen) await this.speakWithDevice(spoken, begin);
     } finally {
@@ -332,7 +384,7 @@ class VoiceImpl implements Voice {
       const r = await fetch('/api/diary/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, lang: 'hi-IN', speaker: this.speaker || undefined, pace: this.pace }),
+        body: JSON.stringify({ text, lang: this.lang === 'en' ? 'en-IN' : 'hi-IN', speaker: this.getSpeaker() || (this.lang === 'en' ? 'ritu_en_medical' : undefined), pace: this.pace }),
       });
       const { audio } = await r.json();
       return r.ok && audio ? (audio as string) : null;
@@ -417,7 +469,7 @@ class VoiceImpl implements Voice {
       await this.play(new Audio(`/cues/${id}.mp3`));
     } catch {
       const n = /^count_(\d+)$/.exec(id);
-      await this.say(n ? n[1] : CUE_TEXT[id] ?? '');
+      await this.say(n ? n[1] : (this.lang === 'en' ? CUE_TEXT_EN : CUE_TEXT)[id] ?? '');
     }
   }
 }

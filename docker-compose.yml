@@ -19,6 +19,7 @@ services:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       SARVAM_SPEAKER: ${SARVAM_SPEAKER:-ritu_hi_conversation}
       SARVAM_PACE: ${SARVAM_PACE:-}
+      DEMO_HISTORY: ${DEMO_HISTORY:-1}
     volumes:
       - diary-data:/data
     restart: unless-stopped

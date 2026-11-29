@@ -1,62 +1,90 @@
-/* Bolo Fit design tokens: warm Indian, light. One accent (haldi / turmeric), data colours for macros. */
+/* Bolo Fit design tokens: "Aurora Glass".
+   Deep navy night, a cyan-violet-pink aurora behind frosted glass cards, one cyan-to-violet accent.
+   Token names are kept from the first design so every screen (and the scoped workout styles) picks up
+   the new look; the names now mean roles, not colours (e.g. --haldi is "the accent"). */
 :root {
-  --paper: #fbf6ee;
-  --paper-2: #f5ecdf;
-  --surface: #ffffff;
-  --surface-2: #fdf9f3;
-  --ink: #2a1f14;
-  --ink-2: #6b5b4a;
-  --ink-3: #9a8a77;
-  --line: #ecdfcd;
-  --line-strong: #dcc9b0;
+  /* ground and glass */
+  --paper: #070b1a;                       /* page background (night navy) */
+  --paper-2: rgba(255, 255, 255, 0.08);   /* tracks, quiet fills, hovers */
+  --surface: rgba(255, 255, 255, 0.06);   /* glass card */
+  --surface-2: rgba(255, 255, 255, 0.10); /* raised glass (hover, sheet) */
+  --surface-solid: #0e1430;               /* opaque panel where blur is not wanted (over the camera) */
+  --ink: #eef2ff;
+  --ink-2: #aab4d6;
+  --ink-3: #7c88b0;
+  --line: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.22);
+  --glass-hi: rgba(255, 255, 255, 0.16);  /* top edge highlight */
+  --blur: 22px;
 
-  --haldi: #e8a317;          /* fills, orb, rings */
-  --haldi-deep: #a86a00;     /* text on light backgrounds (4.6:1 on white) */
-  --haldi-soft: #fbedc9;
-  --haldi-glow: rgba(232, 163, 23, 0.35);
+  /* accent: cyan to violet */
+  --haldi: #5ee7ff;                        /* accent (rings, orb, focus) */
+  --haldi-deep: #8ff0ff;                   /* accent as text on the dark ground */
+  --haldi-soft: rgba(94, 231, 255, 0.14);  /* accent wash */
+  --haldi-glow: rgba(94, 231, 255, 0.35);
+  --violet: #7b61ff;
+  --pink: #ff5fa2;
+  --grad: linear-gradient(135deg, #5ee7ff 0%, #7b61ff 100%);
+  --grad-warm: linear-gradient(135deg, #7b61ff 0%, #ff5fa2 100%);
+  --on-accent: #061024;
 
-  --mehendi: #2f7a46;        /* protein, success */
-  --mehendi-soft: #e2f1e6;
-  --chili: #c2410c;          /* over goal, danger */
-  --chili-soft: #fde7dc;
-  --neel: #2f5fb3;           /* water */
-  --neel-soft: #e3ecfa;
-  --kesar: #d9661f;          /* carbs */
-  --gulabi: #b8487a;         /* fat */
+  /* data colours (bright enough on navy) */
+  --mehendi: #4ee6a6;        /* protein, success */
+  --mehendi-soft: rgba(78, 230, 166, 0.14);
+  --chili: #ff6b7a;          /* over goal, danger */
+  --chili-soft: rgba(255, 107, 122, 0.14);
+  --neel: #6aa8ff;           /* water */
+  --neel-soft: rgba(106, 168, 255, 0.14);
+  --kesar: #ffb86b;          /* carbs */
+  --gulabi: #ff7ab8;         /* fat */
 
-  --font-display: "Fraunces", "Noto Sans Devanagari", Georgia, serif;
+  --font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, sans-serif;
   --font-body: "Plus Jakarta Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  --r-sm: 8px;
-  --r-md: 14px;
-  --r-lg: 20px;
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
   --r-xl: 28px;
   --r-pill: 9999px;
 
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px;
 
-  --shadow-1: 0 1px 2px rgba(60, 40, 10, 0.06), 0 1px 1px rgba(60, 40, 10, 0.04);
-  --shadow-2: 0 6px 20px rgba(60, 40, 10, 0.08), 0 2px 6px rgba(60, 40, 10, 0.05);
-  --shadow-3: 0 18px 50px rgba(60, 40, 10, 0.14);
+  --shadow-1: inset 0 1px 0 var(--glass-hi), 0 8px 24px rgba(0, 0, 12, 0.28);
+  --shadow-2: inset 0 1px 0 var(--glass-hi), 0 14px 36px rgba(0, 0, 12, 0.38);
+  --shadow-3: inset 0 1px 0 var(--glass-hi), 0 24px 60px rgba(0, 0, 12, 0.55);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --t-fast: 120ms;
   --t-med: 220ms;
-  color-scheme: light;
+  color-scheme: dark;
 }
+/* Phones: lighter blur, so scrolling stays smooth on low-end Android. */
+@media (max-width: 600px) { :root { --blur: 14px; } }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
+html { background: var(--paper); }
 body {
-  background: var(--paper);
+  min-height: 100dvh;
+  background: transparent; /* html paints the navy; the aurora (body::before) sits between them */
   color: var(--ink);
   font: 400 15px/1.5 var(--font-body);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+/* The aurora: fixed soft light behind everything. Gradients, not blurred elements, so it costs nothing to scroll. */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(42vmax 36vmax at 8% 0%, rgba(43, 212, 255, 0.30), transparent 70%),
+    radial-gradient(46vmax 40vmax at 100% 40%, rgba(123, 97, 255, 0.32), transparent 70%),
+    radial-gradient(34vmax 30vmax at 30% 100%, rgba(255, 95, 162, 0.20), transparent 70%),
+    var(--paper);
+}
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
-:focus-visible { outline: 2.5px solid var(--haldi-deep); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2.5px solid var(--haldi); outline-offset: 2px; border-radius: 6px; }
+::selection { background: rgba(94, 231, 255, 0.3); }
 .num { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

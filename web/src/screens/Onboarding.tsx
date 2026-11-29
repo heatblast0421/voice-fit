@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { useConversation } from '../engine/conversation';
+import { fillDemoProfile } from '../shared/demo';
+import { suggestGoalWeight } from '../shared/healthyWeight';
 import { Icon, micLabel, Orb } from '../ui/kit';
 
 const STEPS = ['age', 'height_cm', 'weight_kg', 'goal_weight_kg', 'confirm'];
-const STEP_LABEL: Record<string, string> = { age: 'Umar', height_cm: 'Height', weight_kg: 'Weight', goal_weight_kg: 'Target weight', confirm: 'Pakka karein', fix: 'Sudhaar' };
+const STEP_LABEL: Record<string, string> = { age: 'Age', height_cm: 'Height', weight_kg: 'Weight', goal_weight_kg: 'Goal weight', confirm: 'Confirm', fix: 'Fix' };
 const EXAMPLE: Record<string, string> = {
-  age: '“28 saal”', height_cm: '“5 foot 6 inch” ya “168 cm”', weight_kg: '“72 kilo”', goal_weight_kg: '“65 kilo”', confirm: '“haan” ya “weight galat hai”', fix: '“weight galat hai”',
+  age: '“28 years”', height_cm: '“5 foot 6” or “168 cm”', weight_kg: '“72 kilos”', goal_weight_kg: '“65 kilos”, or “calculate it for me”', confirm: '“yes” or “the weight is wrong”', fix: '“the weight is wrong”',
 };
 
 // Voice onboarding: 4 questions, the mic opens by itself after each one. Typing works too.
@@ -15,8 +17,9 @@ export default function Onboarding() {
   const dialog = useRef<HTMLDivElement>(null);
   const step = c.onboard.step ?? 'age';
   const idx = Math.max(0, STEPS.indexOf(step === 'fix' ? 'confirm' : step));
-  const question = [...c.log].reverse().find((m) => m.who === 'coach' && m.tag === 'setup')?.text;
-  const lastAnswer = [...c.log].reverse().find((m) => m.who === 'you')?.text;
+  const recent = c.log.slice(c.onboard.from ?? 0);
+  const question = [...recent].reverse().find((m) => m.who === 'coach' && m.tag === 'setup')?.text;
+  const lastAnswer = [...recent].reverse().find((m) => m.who === 'you')?.text;
   const status = micLabel(c.vstate, c.handsFree, c.thinking, c.notice);
 
   useEffect(() => {
@@ -28,21 +31,60 @@ export default function Onboarding() {
   }, []);
 
   const submit = (e: React.FormEvent) => { e.preventDefault(); c.send(typed); setTyped(''); };
+  // Testing shortcut: skip setup and use the demo profile, so Today and Analytics show the sample data.
+  const skip = () => { c.cancelOnboarding(); void fillDemoProfile(c.applyTargets); };
+  const a = c.onboard.answers;
+  const suggestion = step === 'goal_weight_kg' && a.height_cm && a.weight_kg
+    ? suggestGoalWeight({ age: a.age ?? 30, height_cm: a.height_cm, weight_kg: a.weight_kg })
+    : null;
+
+  // First screen: pick the language you will speak in, on screen. Nothing is said until you choose.
+  if (step === 'lang') {
+    return (
+      <div className="onb-wrap">
+        <div className="onb" role="dialog" aria-modal="true" aria-labelledby="onb-lang" tabIndex={-1} ref={dialog}>
+          <header className="onb-head">
+            <span className="eyebrow" style={{ flex: 1 }}>Welcome to Bolo Fit</span>
+            <button className="btn btn-ghost sm" onClick={skip}>Skip</button>
+          </header>
+          <div className="onb-body">
+            <h2 id="onb-lang" className="onb-q">Which language will you speak in?</h2>
+            <p className="onb-example">Your coach will listen and reply in this language. You can change it later in Profile.</p>
+          </div>
+          <div className="lang-pick">
+            <button className="lang-opt" onClick={() => c.chooseLang('en')}>
+              <b>English</b><span>“I had 2 rotis and dal”</span>
+            </button>
+            <button className="lang-opt" onClick={() => c.chooseLang('hi')}>
+              <b>Hinglish</b><span>“2 roti aur dal khayi”</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="onb-wrap">
       <div className="onb" role="dialog" aria-modal="true" aria-labelledby="onb-q" tabIndex={-1} ref={dialog}>
         <header className="onb-head">
-          <ol className="steps" aria-label={`Sawaal ${Math.min(idx + 1, 4)} / 4`}>
+          <ol className="steps" aria-label={`Question ${Math.min(idx + 1, 4)} of 4`}>
             {STEPS.map((s, i) => <li key={s} className={i < idx ? 'done' : i === idx ? 'now' : ''}><span>{STEP_LABEL[s]}</span></li>)}
           </ol>
-          <button className="icon-btn" onClick={c.cancelOnboarding} aria-label="Setup band karein">{Icon.close}</button>
+          <button className="btn btn-ghost sm" onClick={skip}>Skip</button>
+          <button className="icon-btn" onClick={c.cancelOnboarding} aria-label="Close setup">{Icon.close}</button>
         </header>
         <div className="onb-body">
           <p className="eyebrow">{STEP_LABEL[step] ?? 'Setup'}</p>
-          <h2 id="onb-q" className="onb-q" aria-live="polite">{question ?? 'Ek second…'}</h2>
-          <p className="onb-example">Aise boliye: {EXAMPLE[step] ?? '“haan”'}</p>
-          {lastAnswer && <p className="onb-heard">Aapne kaha: “{lastAnswer}”</p>}
+          <h2 id="onb-q" className="onb-q" aria-live="polite">{question ?? 'One moment…'}</h2>
+          <p className="onb-example">Try saying: {EXAMPLE[step] ?? '“yes”'}</p>
+          {lastAnswer && <p className="onb-heard">You said: “{lastAnswer}”</p>}
+          {suggestion && (
+            <div className="goal-calc">
+              <button className="btn btn-soft" onClick={c.calcGoal}>Calculate for me · {suggestion.kg} kg</button>
+              <p className="muted small">{suggestion.reason}</p>
+            </div>
+          )}
         </div>
         <div className="onb-mic">
           <Orb state={c.vstate} active={c.handsFree} onClick={c.toggleMic} size="xl" disabled={c.caps ? !c.caps.recognition : false} label={status} />
@@ -50,8 +92,8 @@ export default function Onboarding() {
         </div>
         {c.error && <p className="alert" role="alert">{c.error}</p>}
         <form className="typebar" onSubmit={submit}>
-          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Ya yahan likhiye…" aria-label="Jawab likhiye" maxLength={200} />
-          <button className="btn btn-primary" disabled={!typed.trim()}>Bhejo</button>
+          <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type here…" aria-label="Type your answer" maxLength={200} />
+          <button className="btn btn-primary" disabled={!typed.trim()}>Send</button>
         </form>
       </div>
     </div>
