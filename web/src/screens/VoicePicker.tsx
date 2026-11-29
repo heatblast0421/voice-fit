@@ -53,13 +53,13 @@ export default function VoicePicker() {
         <div className="field">
           <span>Listening</span>
           <div className="seg" role="group" aria-label="Listening">
-            <button className={engine === 'browser' ? 'on' : ''} onClick={() => { setEngine('browser'); voice.setEngine('browser'); }}>Browser (fastest)</button>
+            <button className={engine === 'browser' ? 'on' : ''} onClick={() => { setEngine('browser'); voice.setEngine('browser'); }}>Browser</button>
             <button className={engine === 'sarvam' ? 'on' : ''} onClick={() => { setEngine('sarvam'); voice.setEngine('sarvam'); }}>Sarvam</button>
           </div>
           <p className="muted small" style={{ margin: 0 }}>
             {engine === 'browser'
-              ? 'Chrome turns your speech into text while you talk, so replies start sooner.'
-              : 'Sarvam is better with mixed Hindi and English, and adds about a second after you stop talking.'}
+              ? "Chrome's own recognition: replies can start sooner, but it misses words and often stops listening."
+              : 'Sarvam is more accurate with mixed Hindi and English and listens reliably. The default.'}
           </p>
         </div>
       )}

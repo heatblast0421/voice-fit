@@ -2,7 +2,7 @@
 // No LLM and no key needed. Pure functions, so it is easy to test.
 // Chrome's hi-IN speech recognition writes Hindi in Devanagari, so every table below holds
 // both scripts. All keys and aliases go through normalise() so spelling variants line up.
-import { FOODS, FOOD_BY_ID, defaultUnit, toGrams, nutrientsFor } from './foods.js';
+import { FOODS, FOOD_BY_ID, defaultUnit, toGrams, nutrientsFor, foodsVersion } from './foods.js';
 
 const DEV_DIGITS = '०१२३४५६७८९';
 
@@ -114,7 +114,12 @@ const REPS_RE = /(\d+)\s*(?:rep|reps|रेप|रेप्स)(?=\s|$)/;
 const KG_RE = /(\d+(?:\.\d+)?)\s*(?:kg|किलो)(?=\s|$)/;
 
 // Food aliases, normalised once. Latin aliases are in foods.js next to the Devanagari ones.
-const ALIASES = new Map(FOODS.map((f) => [f.id, f.aliases.map(normalise)]));
+let aliasCache = { version: -1, map: new Map() };
+/** Normalised aliases per food id; rebuilt when a custom food is added or removed. */
+function aliasesOf() {
+  if (aliasCache.version !== foodsVersion) aliasCache = { version: foodsVersion, map: new Map(FOODS.map((f) => [f.id, f.aliases.map(normalise)])) };
+  return aliasCache.map;
+}
 
 export { MET };
 
@@ -165,7 +170,8 @@ function matchFoods(tokens) {
   // Try the words as spoken, and again with a trailing plural "s" stripped ("rotis", "eggs").
   const stemmed = tokens.map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t));
   return FOODS.map((food) => {
-    const score = Math.max(...ALIASES.get(food.id).flatMap((a) => [aliasScore(tokens, a), aliasScore(stemmed, a)]));
+    const aliases = aliasesOf();
+    const score = Math.max(...aliases.get(food.id).flatMap((a) => [aliasScore(tokens, a), aliasScore(stemmed, a)]));
     return { food, score };
   })
     .filter((m) => m.score > 0)

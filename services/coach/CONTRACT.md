@@ -75,10 +75,10 @@ Ghee/oil answers ("roti pe ghee tha?") should be added as their own item
 
 ## Food table
 
-`data/foods.json` is the shared food table (id, aliases in Roman + Devanagari,
-unit, kcal, protein, carbs, fat, diet, jain). Values are approximate placeholders
-to verify against IFCT 2017. If the logger adds foods, add them here too so both
-modules agree on "samosa = 260 kcal".
+There is one food list for the whole app, owned by the diary service (`services/diary-api/src/foods.js`, plus the
+custom foods users add in the Foods screen). The coach has no table of its own: it reads `GET /api/foods?all=1`
+from the diary (`DIARY_API_URL`, refreshed every 15 s) and turns each food's per-100 g values into one default
+serving. Add or fix a food there (or in the app) and the coach follows.
 
 ## Targets API
 

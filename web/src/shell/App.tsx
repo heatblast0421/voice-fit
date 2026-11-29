@@ -4,6 +4,7 @@ import { api as diaryApi } from '../diary/api';
 import { Icon } from '../ui/kit';
 import Aaj from '../screens/Aaj';
 import Coach from '../screens/Coach';
+import Foods from '../screens/Foods';
 import Profile from '../screens/Profile';
 import ConfirmSheet from '../screens/ConfirmSheet';
 import Onboarding from '../screens/Onboarding';
@@ -16,10 +17,11 @@ const Analytics = lazy(() => import('../screens/Analytics'));
 /** Testing switch: show the profile setup every time the app loads. Set to false before launch. */
 const SETUP_ON_EVERY_LOAD = true;
 
-export type Tab = 'aaj' | 'coach' | 'workout' | 'analytics' | 'profile';
+export type Tab = 'aaj' | 'coach' | 'foods' | 'workout' | 'analytics' | 'profile';
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
   { id: 'aaj', label: 'Today', icon: Icon.home },
   { id: 'coach', label: 'Coach', icon: Icon.coach },
+  { id: 'foods', label: 'Foods', icon: Icon.food },
   { id: 'workout', label: 'Workout', icon: Icon.workout },
   { id: 'analytics', label: 'Analytics', icon: Icon.chart },
   { id: 'profile', label: 'Profile', icon: Icon.me },
@@ -76,6 +78,7 @@ function Shell() {
       <main id="main" className="main" tabIndex={-1}>
         {tab === 'aaj' && <Aaj />}
         {tab === 'coach' && <Coach />}
+        {tab === 'foods' && <Foods />}
         {tab === 'workout' && (
           <Suspense fallback={<div className="loading">Loading the camera coach…</div>}>
             <Workout />

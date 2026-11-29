@@ -144,3 +144,26 @@ export function correctionOf(text: string): string {
   for (let m = re.exec(text); m; m = re.exec(text)) last = m;
   return last ? text.slice(last.index + last[0].length).trim() : '';
 }
+
+/** The AI's estimate for a food that is not in the list, read back before it is added (haan / nahi). */
+export function estimateOfferText(f: { name: string; unit: string; grams: number; kcal: number; protein: number; carbs: number; fat: number }, lang: Lang): string {
+  const per = `1 ${f.unit} (${Math.round(f.grams)} g)`;
+  const nums = `${Math.round(f.kcal)} kcal, ${Math.round(f.protein)} g protein, ${Math.round(f.carbs)} g carbs, ${Math.round(f.fat)} g fat`;
+  return t3(lang,
+    `I don't have ${f.name} in my food list. My estimate for ${per}: ${nums}. Add it to your foods and log it? Say yes or no.`,
+    `${f.name} mere food list mein nahi hai. Mera andaza, ${per}: ${nums}. Ise apne foods mein jodkar log kar doon? Haan ya nahi boliye.`,
+    `${f.name} मेरी फूड लिस्ट में नहीं है। मेरा अंदाज़ा, ${per}: ${nums}। इसे आपके फूड्स में जोड़कर लॉग कर दूँ? हाँ या नहीं बोलिए।`);
+}
+
+export function foodSkippedText(lang: Lang): string {
+  return t3(lang, "Okay, I won't add it. You can add foods by hand in the Foods tab.", 'Theek hai, nahi jodunga. Foods tab mein aap khud bhi jod sakte hain.', 'ठीक है, नहीं जोड़ूँगा। Foods टैब में आप खुद भी जोड़ सकते हैं।');
+}
+
+export function bodyFatSavedText(bf: number, t: { ffmi: number; ffmi_normalized: number; lean_mass_kg: number } | null, lang: Lang): string {
+  const more = t
+    ? t3(lang, ` Your FFMI is ${t.ffmi} (normalised ${t.ffmi_normalized}) and lean mass ${t.lean_mass_kg} kg, now from your number instead of an estimate.`,
+        ` Aapka FFMI ${t.ffmi} (normalised ${t.ffmi_normalized}) aur lean mass ${t.lean_mass_kg} kilo hai, ab aapke number se, andaze se nahi.`,
+        ` आपका FFMI ${t.ffmi} (normalised ${t.ffmi_normalized}) और lean mass ${t.lean_mass_kg} किलो है, अब आपके नंबर से, अंदाज़े से नहीं।`)
+    : t3(lang, ' It will be used once your setup is complete.', ' Setup poora hone par ye use hoga.', ' सेटअप पूरा होने पर यह इस्तेमाल होगा।');
+  return t3(lang, `Saved: body fat ${bf}%.${more}`, `Save kar liya: body fat ${bf}%.${more}`, `सेव कर लिया: बॉडी फैट ${bf}%।${more}`);
+}

@@ -58,7 +58,7 @@ tools for every number, and its replies are checked again on the way out.
 | Workout API | `services/workout-api/` (Node) | `cd services/workout-api && npm test` (15) |
 | Coach API | `services/coach/` (Python, FastAPI) | `cd services/coach && .venv/bin/python -m pytest` (154) |
 
-The AI never invents numbers: the diary brain only picks foods from our table (the server computes nutrition),
+The AI never invents numbers: the diary brain only picks foods from our one food list (owned by the diary service; the coach and the Foods tab read the same list, and users can add their own foods),
 the coach calls tools for calories, targets and exercise minutes (MET formula), and the camera rules, not an
 AI, count reps and judge form.
 

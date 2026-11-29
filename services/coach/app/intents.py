@@ -12,7 +12,6 @@ from datetime import datetime
 from . import nutrition as n
 from .lang import pick
 
-SWEETS = {"gulab_jamun", "jalebi", "ladoo", "cold_drink"}
 
 
 @dataclass
@@ -238,7 +237,7 @@ def can_i_eat(text: str, ctx: Context) -> Reply:
                    f"Aadha portion lein, ya baad mein {walk} minute tez walk kar lein.",
                    f"You can, but {label} is about {kcal} calories and puts you {-after} over today's target. "
                    f"Have half, or take a {walk}-minute brisk walk later.")
-    if food["id"] in SWEETS and _has_condition(ctx, "diabetes", "sugar", "diabetic"):
+    if food.get("sweet") and _has_condition(ctx, "diabetes", "sugar", "diabetic"):
         msg += pick(ctx.lang, " Diabetes mein meetha kam rakhein, chhota portion hi lein.",
                     " With diabetes, keep sweets small.")
     return Reply("can_i_eat", msg, data={"food": food["id"], "kcal": kcal, "after": after})
