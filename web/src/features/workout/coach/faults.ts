@@ -153,6 +153,17 @@ const LUNGE: Table = {
 };
 
 const JACK: Table = {
+  one_leg: C(
+    'form',
+    'Jump both feet out',
+    'Only one foot moved, so that rep did not count.',
+    line('Both feet out together.', 'Dono pair saath mein bahar.', 'दोनों पैर साथ में बाहर।'),
+    line(
+      'Only one foot is moving, so that does not count. Jump both feet out at the same time and swing both arms up.',
+      'Sirf ek pair hil raha hai, isliye rep count nahi hua. Dono pair ek saath bahar kudao aur dono haath upar le jao.',
+      'सिर्फ़ एक पैर हिल रहा है, इसलिए रेप काउंट नहीं हुआ। दोनों पैर एक साथ बाहर कुदाओ और दोनों हाथ ऊपर ले जाओ।',
+    ),
+  ),
   arms_low: C(
     'form',
     'Hands all the way up',
@@ -224,7 +235,7 @@ export function faultCopy(exercise: ExerciseId, fault: FaultId): FaultCopy {
 }
 
 /** Order to pick between faults seen together: safety first, then the root cause. */
-export const FAULT_PRIORITY: FaultId[] = ['hips_sag', 'hips_pike', 'torso_lean', 'shallow', 'no_lockout', 'arms_low', 'legs_narrow'];
+export const FAULT_PRIORITY: FaultId[] = ['hips_sag', 'hips_pike', 'torso_lean', 'shallow', 'no_lockout', 'one_leg', 'arms_low', 'legs_narrow'];
 
 /** Pre-set cue for things the camera cannot measure (said once per set). */
 export const PRESET_CUES: Partial<Record<ExerciseId, Line>> = {

@@ -37,6 +37,8 @@ export const JUMPING_JACK = {
   legsOpenRatioEasier: 1.05, // step jacks
   legsWideRatio: 1.3, // below this at the widest point = "feet a bit wider" (research: ~1.2x)
   legsClosedRatio: 0.95, // ankle gap / shoulder width to count as "closed"
+  footOutRatio: 0.45, // each ankle must move this far (x shoulder width) from the hip centre: both feet, not one
+  rejectShowFrames: 40, // keep a "did not count" fault live this many frames (~1.3 s) so it is spoken at once
 };
 
 export const PLANK = {

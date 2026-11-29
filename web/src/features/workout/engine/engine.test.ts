@@ -154,11 +154,12 @@ describe('JumpingJackAnalyzer', () => {
     expect(reps).toHaveLength(1);
     expect(reps[0].type === 'rep' && reps[0].faults).toEqual([]);
   });
-  it('flags arms that never go above the head', () => {
+  it('does not count a jump with the arms left down, and says why', () => {
     const a = new JumpingJackAnalyzer();
     const seq = [frontFigure(false, false), frontFigure(true, false), frontFigure(false, false)];
-    const reps = seq.flatMap((p) => a.update(p).events);
-    expect(reps[0].type === 'rep' && reps[0].faults).toEqual(['arms_low']);
+    const outs = seq.map((p) => a.update(p));
+    expect(outs.flatMap((o) => o.events)).toHaveLength(0);
+    expect(outs[2].liveFaults).toContain('arms_low');
   });
 });
 

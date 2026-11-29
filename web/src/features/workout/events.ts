@@ -8,6 +8,7 @@ export type FaultId =
   | 'hips_sag' // hips below the shoulder-ankle line (push-up, plank)
   | 'hips_pike' // hips above the line (push-up, plank)
   | 'no_lockout' // came part-way up and went down again: rep not counted
+  | 'one_leg' // jumping jack: only one foot went out, rep not counted
   | 'arms_low' // jumping jack: hands not overhead
   | 'legs_narrow'; // jumping jack: feet barely apart
 

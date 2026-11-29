@@ -52,22 +52,14 @@ const HINT_TEXT: Record<FramingHint, string> = {
   face_camera: 'Face the camera',
 };
 
-// Skeleton colours: the design tokens (mehendi = good form, chili = fault), read from CSS when available.
-const FALLBACK_COLORS = { idle: 'rgba(255, 248, 236, 0.7)', good: '#2f7a46', bad: '#c2410c' };
-function skeletonColors(el: Element | null): typeof FALLBACK_COLORS {
-  try {
-    if (!el) return FALLBACK_COLORS;
-    const css = getComputedStyle(el);
-    const v = (name: string, fb: string) => css.getPropertyValue(name).trim() || fb;
-    return {
-      idle: FALLBACK_COLORS.idle,
-      good: v('--mehendi', FALLBACK_COLORS.good),
-      bad: v('--chili', FALLBACK_COLORS.bad),
-    };
-  } catch {
-    return FALLBACK_COLORS;
-  }
+// Skeleton colours: thin neon tubes. Violet while getting ready, green for good form, red for a fault.
+const FALLBACK_COLORS = { idle: '#c86bff', good: '#3dffa8', bad: '#ff3b5c' };
+function skeletonColors(_el: Element | null): typeof FALLBACK_COLORS {
+  return FALLBACK_COLORS;
 }
+
+// Only the big joints (shoulders, elbows, wrists, hips, knees, ankles): no fingers, heels or toes.
+const KEY_JOINTS = new Set([11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]);
 
 export function Workout({
   exercise,
@@ -288,44 +280,45 @@ export function Workout({
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
     if (!lms) return;
-    ctx.lineWidth = Math.max(3, w / 150);
+    const core = Math.max(1.6, w / 360); // thin, like a neon tube
+    const seen = (i: number) => KEY_JOINTS.has(i) && (lms[i]?.visibility ?? 0) >= 0.4;
+    const bones = POSE_CONNECTIONS.filter(({ start, end }) => seen(start) && seen(end));
+    const stroke = (width: number, style: string, blur: number) => {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = style;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = blur;
+      for (const { start, end } of bones) {
+        ctx.beginPath();
+        ctx.moveTo(lms[start].x * w, lms[start].y * h);
+        ctx.lineTo(lms[end].x * w, lms[end].y * h);
+        ctx.stroke();
+      }
+    };
     ctx.lineCap = 'round';
-    // A light halo under the bones keeps the deep token colours readable on dark video.
-    ctx.strokeStyle = 'rgba(255, 248, 236, 0.75)';
-    const bone = ctx.lineWidth;
-    ctx.lineWidth = bone + 3;
-    for (const { start, end } of POSE_CONNECTIONS) {
-      if (start < 11 || end < 11) continue;
-      const a = lms[start];
-      const b = lms[end];
-      if ((a.visibility ?? 0) < 0.4 || (b.visibility ?? 0) < 0.4) continue;
-      ctx.beginPath();
-      ctx.moveTo(a.x * w, a.y * h);
-      ctx.lineTo(b.x * w, b.y * h);
-      ctx.stroke();
-    }
-    ctx.lineWidth = bone;
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 12;
-    for (const { start, end } of POSE_CONNECTIONS) {
-      if (start < 11 || end < 11) continue; // skip face lines
-      const a = lms[start];
-      const b = lms[end];
-      if ((a.visibility ?? 0) < 0.4 || (b.visibility ?? 0) < 0.4) continue;
-      ctx.beginPath();
-      ctx.moveTo(a.x * w, a.y * h);
-      ctx.lineTo(b.x * w, b.y * h);
-      ctx.stroke();
-    }
-    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.35;
+    stroke(core * 3.2, color, core * 8); // soft outer glow
+    ctx.globalAlpha = 1;
+    stroke(core, color, core * 4); // the coloured tube
+    stroke(core * 0.35, 'rgba(255, 255, 255, 0.85)', 0); // bright centre line
+    // Joints: a small glowing dot with a white centre.
     for (let i = 11; i < lms.length; i++) {
-      if ((lms[i].visibility ?? 0) < 0.4) continue;
+      if (!seen(i)) continue;
+      const x = lms[i].x * w;
+      const y = lms[i].y * h;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = core * 6;
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(lms[i].x * w, lms[i].y * h, ctx.lineWidth * 1.1, 0, Math.PI * 2);
+      ctx.arc(x, y, core * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(x, y, core * 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.shadowBlur = 0;
   }, []);
 
   /** Carry out a coaching decision: speak, update the cue, act. */

@@ -57,7 +57,7 @@ Rules:
 - Use only the facts in the set summary JSON. Never invent a rep count or a form problem.
 - One or two short sentences, at most 25 words in total. No emojis, no lists.
 - Praise first. Then, if faultCounts has a fault, give one simple cue for the most frequent one:
-  shallow: go a bit lower; torso_lean: keep the chest up; hips_sag: do not let the hips drop; hips_pike: lower the hips into a straight line; arms_low: take the arms fully overhead.
+  shallow: go a bit lower; torso_lean: keep the chest up; hips_sag: do not let the hips drop; hips_pike: lower the hips into a straight line; one_leg: jump both feet out together, not one; arms_low: take the arms fully overhead.
 - If "previous" is given and reps went up, mention the improvement.
 - For plank, "reps" means seconds held.
 - Do not use the words start, begin, pause, next, skip or finish (the app listens for those).`;

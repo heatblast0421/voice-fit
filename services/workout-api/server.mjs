@@ -155,7 +155,7 @@ async function handleCoach(req, res) {
   return send(res, 200, { say: tidySay(out) });
 }
 
-const FAULTS = new Set(['shallow', 'torso_lean', 'hips_sag', 'hips_pike', 'no_lockout', 'arms_low', 'legs_narrow']);
+const FAULTS = new Set(['shallow', 'torso_lean', 'hips_sag', 'hips_pike', 'no_lockout', 'one_leg', 'arms_low', 'legs_narrow']);
 const EXERCISES = new Set(['squat', 'pushup', 'lunge', 'jumping_jack', 'plank']);
 
 /** A tailored, spoken explanation of one live correction (the app speaks its own short cue first). */
