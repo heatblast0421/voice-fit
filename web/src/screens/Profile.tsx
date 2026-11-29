@@ -4,6 +4,7 @@ import { useConversation } from '../engine/conversation';
 import { ACTIVITIES, coachProfile, FIELDS, GOALS, setProfile, useProfile, type Activity, type Field, type GoalType } from '../shared/profile';
 import { Icon, nf } from '../ui/kit';
 import VoicePicker from './VoicePicker';
+import VolumeControl from './VolumeControl';
 
 const LABEL: Record<Field, { label: string; unit: string; min: number; max: number; step: number }> = {
   age: { label: 'Age', unit: 'years', min: 10, max: 100, step: 1 },
@@ -200,6 +201,7 @@ export default function Profile() {
 
         <section className="card">
           <h2 className="card-title">Coach voice</h2>
+          <VolumeControl />
           {c.caps?.sarvam ? <VoicePicker /> : <p className="muted">No Sarvam key is set, so the browser's own voice is used.</p>}
         </section>
 

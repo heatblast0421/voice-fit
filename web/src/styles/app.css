@@ -403,3 +403,21 @@
 .food-kcal small { font-size: 12px; font-weight: 600; color: var(--ink-3); margin-left: 3px; }
 .badge { margin-left: 8px; font-size: 11px; font-weight: 700; color: var(--on-accent); background: var(--grad); border-radius: var(--r-pill); padding: 2px 8px; }
 .btn.sm { min-height: 32px; padding: 0 12px; font-size: 13px; margin: 4px; }
+
+/* Volume: − / + with a stepped meter (Profile → Coach voice) */
+.volume { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.volume-head { display: flex; justify-content: space-between; align-items: baseline; }
+.field-label { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.volume-value { font-weight: 700; color: var(--haldi-deep); }
+.volume-row { display: flex; align-items: center; gap: 12px; }
+.volume-btn {
+  flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.06); color: var(--ink);
+  transition: background var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+}
+.volume-btn:hover:not(:disabled) { background: var(--haldi-soft); border-color: var(--haldi); }
+.volume-btn:active:not(:disabled) { transform: scale(0.94); }
+.volume-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.volume-meter { flex: 1; height: 40px; display: flex; align-items: flex-end; gap: 5px; }
+.volume-meter span { flex: 1; border-radius: 4px; background: rgba(255, 255, 255, 0.1); transition: background var(--t-fast) var(--ease-out); }
+.volume-meter span.on { background: var(--haldi); box-shadow: 0 0 10px var(--haldi-glow, transparent); }

@@ -1,5 +1,6 @@
 // Voice layer: speech in (browser recognition, or Sarvam when its key is set) and speech
 // out (Sarvam TTS when its key is set, else the device's Hindi voice).
+import { getVolume, onVolumeChange } from '../shared/volume';
 import type { Command } from '../events';
 import { toCommand } from './commands';
 import { speakable, type NumberStyle } from './speakable';
@@ -404,6 +405,7 @@ class VoiceImpl implements Voice {
         continue;
       }
       const audio = new Audio(`data:audio/wav;base64,${clip}`);
+      audio.volume = getVolume();
       this.audio = audio;
       begin();
       try { await this.play(audio); } catch { /* skip a clip that will not play */ }
@@ -427,6 +429,7 @@ class VoiceImpl implements Voice {
         u.lang = hindi ? 'hi-IN' : 'en-IN';
         u.voice = attempts[i];
         u.rate = 1.08;
+        u.volume = getVolume();
         let started = false;
         const finish = () => {
           clearTimeout(startTimer);
@@ -466,7 +469,9 @@ class VoiceImpl implements Voice {
 
   async playCue(id: CueId): Promise<void> {
     try {
-      await this.play(new Audio(`/cues/${id}.mp3`));
+      const cue = new Audio(`/cues/${id}.mp3`);
+      cue.volume = getVolume();
+      await this.play(cue);
     } catch {
       const n = /^count_(\d+)$/.exec(id);
       await this.say(n ? n[1] : (this.lang === 'en' ? CUE_TEXT_EN : CUE_TEXT)[id] ?? '');
@@ -475,4 +480,6 @@ class VoiceImpl implements Voice {
 }
 
 export const voice = new VoiceImpl();
+// Turning the volume up or down applies to a reply that is already playing, too.
+onVolumeChange(() => { const a = (voice as unknown as { audio: HTMLAudioElement | null }).audio; if (a) a.volume = getVolume(); });
 export { toCommand };
